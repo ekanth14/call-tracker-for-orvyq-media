@@ -2,6 +2,7 @@
 // Data comes from the owner-only RPCs in 20261212000002_admin_live_dashboard.sql.
 
 import type { LocationKind } from "./location";
+import type { CallRecordingSummary } from "./recordings";
 
 export type MemberStatus = "on_call" | "on_duty" | "off_duty" | "inactive";
 export type Outcome = "interested" | "not_interested" | "not_connected";
@@ -241,9 +242,10 @@ export function compactNumber(n: number): string {
 export type LocationFreshness = "fresh" | "aging" | "stale" | "none";
 
 /**
- * How much to trust a caller's last reported position. Positions are only taken
- * at clock-in and on each call proof, so an on-duty caller who has not submitted
- * a call for a while has an aging position.
+ * How much to trust a caller's last reported position. On-duty callers stream
+ * live points every few seconds, so a clocked-in caller with a stale position
+ * usually means location permission was denied/revoked or the app was killed —
+ * which the "needs attention" roster filter surfaces.
  */
 export function locationFreshness(capturedAt: string | null | undefined, now = Date.now()): LocationFreshness {
   if (!capturedAt) return "none";
@@ -283,6 +285,63 @@ export function teamTotals(rows: TeamMember[], now = Date.now()): TeamTotals {
     },
     { members: 0, active: 0, onDuty: 0, onCall: 0, calls: 0, connected: 0, talkSeconds: 0, locationAlerts: 0 }
   );
+}
+
+// ---------------------------------------------------------------------------
+// Team activity feed (get_recent_activity RPC)
+// ---------------------------------------------------------------------------
+
+export type ActivityType = "deal" | "call" | "recording" | "clock_in" | "clock_out";
+
+/** One event from get_recent_activity(). */
+export interface ActivityEvent {
+  event_id: string;
+  at: string;
+  type: ActivityType;
+  caller_id: string;
+  caller_name: string;
+  caller_phone: string | null;
+  lead_name: string | null;
+  lead_company: string | null;
+  lead_phone: string | null;
+  outcome: Outcome | null;
+  talk_secs: number | null;
+  connected: boolean | null;
+  note: string | null;
+  call_id: string | null;
+  recording: CallRecordingSummary | null;
+}
+
+/** Data-type filter for the activity feed. "shift" covers clock in/out. */
+export type ActivityFilter = "all" | "deal" | "call" | "recording" | "shift";
+
+export const ACTIVITY_FILTERS: { id: ActivityFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "deal", label: "Deals" },
+  { id: "call", label: "Calls" },
+  { id: "recording", label: "Recordings" },
+  { id: "shift", label: "Shifts" },
+];
+
+/** Does an event belong to a data-type filter bucket? */
+export function activityMatchesFilter(type: ActivityType, filter: ActivityFilter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "shift":
+      return type === "clock_in" || type === "clock_out";
+    default:
+      return type === filter;
+  }
+}
+
+export function filterActivity(events: ActivityEvent[], filter: ActivityFilter): ActivityEvent[] {
+  return events.filter((e) => activityMatchesFilter(e.type, filter));
+}
+
+/** Count of deal (interested) events in the feed — surfaced as an alert badge. */
+export function countDeals(events: ActivityEvent[]): number {
+  return events.reduce((n, e) => n + (e.type === "deal" ? 1 : 0), 0);
 }
 
 export type RosterFilter = "all" | "on_duty" | "off_duty" | "alerts";

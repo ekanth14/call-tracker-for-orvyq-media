@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
 import { KIND_LABEL, timeAgo } from "@/lib/location";
 import {
+  ActivityEvent,
+  ActivityFilter,
   CallerDetails,
   RosterFilter,
   STATUS_META,
@@ -19,6 +21,7 @@ import {
   teamTotals,
 } from "@/lib/live-dashboard";
 import CallerDetailPanel, { StatusBadge } from "@/components/live/CallerDetailPanel";
+import ActivityFeed from "@/components/live/ActivityFeed";
 import type { MapFocus } from "@/components/live/LiveMap";
 import { AlertTriangle, Clock, Loader2, MapPinOff, Radio, RefreshCw, Search, ShieldCheck } from "lucide-react";
 
@@ -68,6 +71,10 @@ export default function LiveDashboardPage() {
 
   const [filter, setFilter] = useState<RosterFilter>("all");
   const [query, setQuery] = useState("");
+
+  const [activity, setActivity] = useState<ActivityEvent[]>([]);
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
+  const [activityLoading, setActivityLoading] = useState(true);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -107,10 +114,19 @@ export default function LiveDashboardPage() {
     [supabase]
   );
 
+  const fetchActivity = useCallback(async () => {
+    const { data, error } = await supabase.rpc("get_recent_activity");
+    if (!error) setActivity((data ?? []) as ActivityEvent[]);
+    setActivityLoading(false);
+  }, [supabase]);
+
   // Initial load, realtime location inserts, and a steady poll for clock-ins,
   // clock-outs and call starts (which do not write location rows).
   useEffect(() => {
     fetchOverview();
+    fetchActivity();
+
+    const refetchActivity = () => fetchActivity();
 
     const channel = supabase
       .channel("live-dashboard-locations")
@@ -119,10 +135,20 @@ export default function LiveDashboardPage() {
         const callerId = (payload.new as { caller_id?: string })?.caller_id;
         if (callerId && callerId === selectedRef.current) fetchDetails(callerId);
       })
+      // Activity sources: a new disposition is a completed call (or a deal), a
+      // recording becoming available, and shift starts/ends. Any of these
+      // refreshes the feed (and the overview, for clock-in/out).
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "dispositions" }, refetchActivity)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "call_recordings" }, refetchActivity)
+      .on("postgres_changes", { event: "*", schema: "public", table: "caller_work_sessions" }, () => {
+        fetchActivity();
+        fetchOverview();
+      })
       .subscribe((status) => setLive(status === "SUBSCRIBED"));
 
     const poll = setInterval(() => {
       fetchOverview();
+      fetchActivity();
       if (selectedRef.current) fetchDetails(selectedRef.current);
     }, POLL_MS);
     const tick = setInterval(() => setNow(Date.now()), 1_000);
@@ -132,7 +158,7 @@ export default function LiveDashboardPage() {
       clearInterval(tick);
       supabase.removeChannel(channel);
     };
-  }, [supabase, fetchOverview, fetchDetails]);
+  }, [supabase, fetchOverview, fetchDetails, fetchActivity]);
 
   // Default selection: first caller who is on a call / on duty
   useEffect(() => {
@@ -166,6 +192,7 @@ export default function LiveDashboardPage() {
   const refreshAll = () => {
     setOverviewLoading(true);
     fetchOverview();
+    fetchActivity();
     if (selectedId) fetchDetails(selectedId);
   };
 
@@ -370,6 +397,15 @@ export default function LiveDashboardPage() {
         </div>
       </div>
 
+      {/* Real-time activity & deal alerts */}
+      <ActivityFeed
+        events={activity}
+        filter={activityFilter}
+        onFilterChange={setActivityFilter}
+        now={now}
+        loading={activityLoading}
+      />
+
       {/* Selected caller */}
       <CallerDetailPanel
         details={details && details.profile.id === selectedId ? details : null}
@@ -383,8 +419,8 @@ export default function LiveDashboardPage() {
       <div className="flex items-start gap-2 p-3 rounded-xl bg-slate-100/70 border border-slate-200 text-[11px] text-slate-500">
         <ShieldCheck className="h-4 w-4 shrink-0 text-slate-400" />
         <p className="leading-relaxed">
-          Locations are recorded only while a caller is on duty: once at clock-in and once for each call they submit. A
-          position is the last one reported, not continuous tracking, and nothing is collected while a caller is off duty.
+          Location is shared only while a caller is on duty: their position streams live between clock-in and clock-out,
+          with a notification shown on their phone the whole time. Nothing is collected while a caller is off duty.
           Callers agree to this on first sign-in.
         </p>
       </div>

@@ -1,4 +1,4 @@
-# Orvyqmedia Android Pilot Runbook (Phase 5)
+# Zion Android Pilot Runbook (Phase 5)
 
 **Objective:** Validate Android-first device-log verification with 2 active callers for 1 week before company-wide rollout.
 
@@ -23,7 +23,7 @@
 ### Step 2: App Installation
 1. Provide `app-release.apk` to pilot callers.
 2. Callers install APK and allow installation from unknown sources.
-3. Callers open **Orvyqmedia Caller** and sign in.
+3. Callers open **Zion Call Tracker** and sign in.
 4. Callers review and accept the **Privacy Notice** (§6).
 5. Callers open **Health Check** (`/health`) and verify Phone and Battery Optimization permissions are enabled.
 
@@ -39,7 +39,7 @@ Each pilot caller must execute the following 5 controlled test scenarios:
 | **TC-02** | Call answered, talk time **< 10s** (e.g. 4s) | App pre-fills duration as 4s. Status is "Not Connected (<10s)". "Interested" button is disabled. Caller can only select Unreachable/Declined. | Log appears on `/calls`. If caller attempts to bypass, `CLAIM_MISMATCH` or `SHORT_INTERESTED` flag triggers. |
 | **TC-03** | Call unanswered / ringing (0s) | No answer detected. Caller submits dialog as "No Answer / Ringing". Duration is 0s. | Lead status moves to `called`. Next dial unlocked. |
 | **TC-04** | **Call Lock Test** | Caller initiates a call. While on the calling screen or before submitting notes, attempts to open another lead. | **Queue is locked.** Alert banner appears: *"Call Lock Active: Notes Required"*. App refuses second call until dialog 1 is submitted. |
-| **TC-05** | **Privacy Verification (§6)** | Caller dials a personal number (family, friend, bank). Then opens Orvyqmedia app. | **Zero personal data captured.** Personal call is never logged in app or uploaded to server. |
+| **TC-05** | **Privacy Verification (§6)** | Caller dials a personal number (family, friend, bank). Then opens Zion app. | **Zero personal data captured.** Personal call is never logged in app or uploaded to server. |
 
 ---
 

@@ -10,13 +10,31 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
 
+    <!-- Location captured at clock-in, when a call proof is submitted, and shared
+         continuously while on duty. ACCESS_BACKGROUND_LOCATION lets the on-duty
+         foreground service keep a fix while the app is backgrounded during a shift;
+         it stops at clock-out. Sharing runs in a geolocator-managed foreground
+         service (FOREGROUND_SERVICE_LOCATION) with a persistent notification. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+
+    <!-- Read-only access to the phone dialer's own call recordings, so the recording of a
+         lead call made through the app can be uploaded for owner review. The app never
+         records audio itself. Android 13+ uses READ_MEDIA_AUDIO; older versions use storage. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <!-- Battery optimization exemption request for background sync (§5.2) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 
     <application
-        android:label="Orvyqmedia Caller"
+        android:label="Zion Call Tracker"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 

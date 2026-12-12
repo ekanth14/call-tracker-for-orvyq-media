@@ -1,4 +1,4 @@
-# Orvyqmedia Cold-Calling Tracker
+# Zion Call Tracker
 
 [![Live Production](https://img.shields.io/badge/Vercel-Live%20Production-success?logo=vercel&logoColor=white)](https://web-iota-one-57.vercel.app)
 [![Flutter](https://img.shields.io/badge/Flutter-3.29.0-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
@@ -7,9 +7,13 @@
 [![Vitest](https://img.shields.io/badge/Vitest-24%2F24%20Passing-6E9F18?logo=vitest&logoColor=white)](https://vitest.dev)
 [![License](https://img.shields.io/badge/License-Proprietary-blue.svg)](#)
 
-Free, zero-telephony-overhead cold-calling accountability platform and verification engine for **Orvyqmedia**. 
+Free, zero-telephony-overhead cold-calling accountability platform and verification engine for **Zion**. 
 
 Employees call assigned business prospects directly from their personal mobile carriers. On Android, a companion Flutter app verifies outgoing calls by reading the device call log, filters numbers strictly on-device to protect worker privacy, enforces a **Call Lock** until post-call outcomes are recorded, and uploads verified proofs to Supabase. For **iOS and Safari users**, a dedicated **Progressive Web App (PWA)** provides the identical lead queue, native `tel:` dialer integration, live in-call stopwatches, pitch cheat sheets, and disposition sheets. Owners monitor team shifts, assign leads, inspect talk times, and moderate team chat via the Next.js production web portal.
+
+**Location check-ins (on-duty only):** with the caller's consent, the Android app and iOS PWA record the device location once at clock-in and once per submitted call proof — never continuously and never off duty. Owners use the **Live Dashboard** at `/live` in the web portal: a live map of every caller's last reported position, who is on duty or on a call right now, today's team numbers, and a full profile per caller (shift and quota, current call, recent calls with outcomes and call-proof locations, follow-ups, assigned leads, audit flags, devices, last 7 days). It updates via Supabase Realtime plus a 15-second refresh and reads through owner-only RPCs (`get_live_team_overview`, `get_caller_live_details`). Data lives in `caller_locations`, is writable only through the `record_caller_location` RPC, and is purged after 90 days with `purge_old_caller_locations()`.
+
+**Call recordings (Android):** owners can listen to each lead call on the **Call Log** page and in the Live Dashboard. Android doesn't let apps record calls, so the caller app uploads the recording made by the phone's own dialer (automatic call recording must be on), matched to that one lead call by number, time and length; personal calls and other audio are never read. Audio sits in the private `call-recordings` bucket, plays through a 10-minute signed link from an owner-only server route, and every play is logged. Owners can switch recording off; recordings are deleted after 90 days with `npm run purge:recordings`. See `docs/CALL_RECORDING.md` for supported phones, the customer notice and setup.
 
 ---
 
@@ -148,7 +152,7 @@ call-tracker-for-orvyq-media/
 │       └── tests/                       # Vitest suite (24 unit tests)
 │
 ├── docs/
-│   ├── ORVYQ_MEDIA_CALLER.md            # Comprehensive system & QA test report
+│   ├── ZION_CALL_TRACKER.md            # Comprehensive system & QA test report
 │   ├── EMPLOYEE_CONSENT_FORM.md         # Worker privacy policy & consent terms
 │   └── assets/screenshots/              # Visual screenshots for README & docs
 │
@@ -252,4 +256,4 @@ cd apps/caller_app && flutter test
 
 ## 📄 License & Disclaimer
 
-Proprietary software developed for **Orvyqmedia**. All rights reserved. Designed to ensure ethical cold-calling compliance, data privacy, and work shift accountability.
+Proprietary software developed for **Zion**. All rights reserved. Designed to ensure ethical cold-calling compliance, data privacy, and work shift accountability.

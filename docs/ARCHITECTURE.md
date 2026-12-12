@@ -1,6 +1,6 @@
 # Cold-Calling Tracker: Product Info & Technical Architecture
 
-**Owner:** Orvyqmedia
+**Owner:** Zion
 **Document status:** Draft v1 for build planning
 **Date:** 17 October 2026
 
@@ -8,7 +8,7 @@
 
 ## 1. Purpose
 
-Orvyqmedia assigns lists of phone numbers to employees for cold calling. The owner needs software that:
+Zion assigns lists of phone numbers to employees for cold calling. The owner needs software that:
 
 1. Assigns numbers to employees and tracks progress.
 2. **Proves** each call actually happened, using a record the employee cannot create or edit.
@@ -521,7 +521,7 @@ Flags never block work automatically; they go into a review queue for the owner.
 - **Hosting:** frontend on Vercel or Netlify; backend on Supabase. (Your existing Cloudflare/self-hosted setup can also serve the frontend.)
 - **CI/CD:** GitHub or GitLab pipeline: lint, type-check, tests, then deploy. Database changes through versioned migrations.
 - **Config:** environment variables for provider credentials, webhook secret, base URLs.
-- **Domains:** for example `calls.orvyqmedia.online` for the app and a separate path for webhooks.
+- **Domains:** for example `calls.zion.example` for the app and a separate path for webhooks.
 
 ## 17. Testing strategy
 

@@ -15,9 +15,15 @@ class _ConsentScreenState extends State<ConsentScreen> {
   bool _checkLeadsOnly = false;
   bool _checkDurationOnly = false;
   bool _checkNoPersonalData = false;
+  bool _checkLocation = false;
+  bool _checkRecording = false;
 
   bool get _canProceed =>
-      _checkLeadsOnly && _checkDurationOnly && _checkNoPersonalData;
+      _checkLeadsOnly &&
+      _checkDurationOnly &&
+      _checkNoPersonalData &&
+      _checkLocation &&
+      _checkRecording;
 
   Future<void> _handleAccept() async {
     final authVm = context.read<AuthViewModel>();
@@ -70,7 +76,7 @@ class _ConsentScreenState extends State<ConsentScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Orvyqmedia uses Android call-log verification so employees can use their personal SIM without paying for expensive telephony bridges. Your privacy is strictly protected by architectural rules.',
+                'Zion uses Android call-log verification so employees can use their personal SIM without paying for expensive telephony bridges. Your privacy is strictly protected by architectural rules.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
@@ -113,15 +119,21 @@ class _ConsentScreenState extends State<ConsentScreen> {
                     ),
                     const SizedBox(height: 10),
                     _buildRuleRow(
-                      Icons.mic_off_outlined,
-                      'No Audio Recording',
-                      'The app does not record, transmit, or store any call audio.',
+                      Icons.mic_none_outlined,
+                      'Work Call Recordings',
+                      'The app never records audio itself. When Zion has call recording switched on, the recording your phone\'s own dialer saves for a call to an assigned lead made through this app is uploaded for quality review by Zion owners. Other recordings and personal calls are never read or uploaded. Recordings are kept for a limited time and then deleted.',
                     ),
                     const SizedBox(height: 10),
                     _buildRuleRow(
                       Icons.block_outlined,
                       'No Contacts or Messages',
                       'Contacts, SMS, and WhatsApp messages are completely inaccessible to this app.',
+                    ),
+                    const SizedBox(height: 10),
+                    _buildRuleRow(
+                      Icons.location_on_outlined,
+                      'On-Duty Location Sharing',
+                      'While you are clocked in, your live location is shared with Zion managers so they can see where the team is during a shift. A permanent notification stays on your phone the whole time location is being shared. Sharing starts when you clock in and STOPS the moment you clock out — nothing is collected while you are off duty, and the app cannot track you in the background outside a shift.',
                     ),
                   ],
                 ),
@@ -175,6 +187,33 @@ class _ConsentScreenState extends State<ConsentScreen> {
                 dense: true,
                 title: const Text(
                   'I understand that personal calls, contacts, and messages are never stored on disk or uploaded to any server.',
+                  style: TextStyle(fontSize: 13, color: AppTheme.textMain),
+                ),
+              ),
+
+              // Checkbox 4
+              CheckboxListTile(
+                value: _checkLocation,
+                onChanged: (val) => setState(() => _checkLocation = val ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text(
+                  'I consent to my live device location being shared with and visible to Zion managers continuously while I am clocked in, with a notification shown the whole time, and I understand sharing stops when I clock out.',
+                  style: TextStyle(fontSize: 13, color: AppTheme.textMain),
+                ),
+              ),
+
+              // Checkbox 5
+              CheckboxListTile(
+                value: _checkRecording,
+                onChanged: (val) =>
+                    setState(() => _checkRecording = val ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text(
+                  'I consent to my phone\'s recordings of calls to assigned leads made through this app being uploaded and listened to by Zion owners, and I will tell each customer that the call is recorded.',
                   style: TextStyle(fontSize: 13, color: AppTheme.textMain),
                 ),
               ),

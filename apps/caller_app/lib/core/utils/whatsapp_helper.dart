@@ -12,7 +12,7 @@ class WhatsAppHelper {
     final cleanPhone = phoneE164.replaceAll(RegExp(r'[^0-9]'), '');
 
     final message = customMessage ??
-        'Hi ${leadName.trim()}, this is ${callerName.trim()} from Orvyq Media. '
+        'Hi ${leadName.trim()}, this is ${callerName.trim()} from Zion. '
         'Thank you for speaking with me today! Following up on our conversation—'
         'feel free to save this number or reply here if you have any questions. Have a great day!';
 

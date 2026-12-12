@@ -104,7 +104,7 @@ class _LeadQueueScreenState extends State<LeadQueueScreen> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Privacy Guarantee: Call tracking is active ONLY during work periods for assigned leads. Personal calls while off duty are never monitored or tracked.',
+                        'Privacy Guarantee: Call tracking and location sharing happen ONLY during work periods. While you are clocked in, your live location is shared with managers and a notification stays on your phone; sharing stops the moment you clock out — never while off duty. Only your phone\'s recordings of calls to assigned leads made through this app are uploaded; personal calls and other recordings are never read.',
                         style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                       ),
                     ),
@@ -423,13 +423,66 @@ class _LeadQueueScreenState extends State<LeadQueueScreen> {
                 const SizedBox(height: 2),
                 Text(
                   isClockedIn
-                      ? 'Call tracking active for leads • Personal calls excluded'
+                      ? 'Call tracking active for leads • Location shared at check-ins • Personal calls excluded'
                       : 'Call tracking paused • Personal calls strictly private',
                   style: TextStyle(
                     fontSize: 11,
                     color: isClockedIn ? const Color(0xFF047857) : const Color(0xFFB45309),
                   ),
                 ),
+                if (isClockedIn && callingVm.locationIssueMessage != null) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.location_off_outlined,
+                          size: 13, color: Color(0xFFB45309)),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          callingVm.locationIssueMessage!,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFB45309),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (callingVm.recordingIssueMessage != null) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.mic_off_outlined,
+                          size: 13, color: Color(0xFFB45309)),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          callingVm.recordingIssueMessage!,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFB45309),
+                          ),
+                        ),
+                      ),
+                      if (callingVm.recordingNeedsPermission)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            minimumSize: const Size(0, 24),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: callingVm.requestRecordingPermission,
+                          child: const Text('Allow',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

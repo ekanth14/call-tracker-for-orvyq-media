@@ -1,5 +1,5 @@
 -- ============================================================================
--- ORVYQMEDIA COLD-CALLING TRACKER: COMBINED MIGRATIONS (PHASE 0 & PHASE 1)
+-- ZION CALL TRACKER: COMBINED MIGRATIONS (PHASE 0 & PHASE 1)
 -- Run this in Supabase Dashboard SQL Editor or via `supabase db push`
 -- ============================================================================
 
@@ -1161,7 +1161,7 @@ VALUES
     'Elevator Pitch Opener',
     'pitch',
     'cold',
-    'Hi [Lead Name], this is [Caller Name] from Orvyq Media. I noticed your recent work in [City/Field], and I''m reaching out because we help companies like yours increase qualified leads by 3x without increasing ad spend. Do you have 60 seconds for a quick intro?',
+    'Hi [Lead Name], this is [Caller Name] from Zion. I noticed your recent work in [City/Field], and I''m reaching out because we help companies like yours increase qualified leads by 3x without increasing ad spend. Do you have 60 seconds for a quick intro?',
     1
 ),
 (
@@ -2245,3 +2245,1417 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth, pg_temp;
 
 REVOKE EXECUTE ON FUNCTION public.admin_update_lead FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_update_lead TO authenticated, service_role;
+
+
+-- 20261212000001_caller_locations.sql
+-- 20261212000001_caller_locations.sql
+-- On-duty location check-ins.
+--
+-- Location is captured ONLY at two moments, and ONLY while the caller is on duty:
+--   1. 'clock_in'   - when the caller starts a work shift
+--   2. 'call_proof' - when the caller submits the post-call dialog for a call
+-- There is no continuous or background tracking. Callers cannot write to the table
+-- directly; they must use record_caller_location(), which validates every write.
+-- Owners can read everything (and subscribe to live inserts via Supabase Realtime);
+-- callers can read only their own rows.
+
+-- ============================================================================
+-- 0. Strict owner check
+--    Trusts only the service role or a profile whose role is really 'owner'.
+--    Location data deliberately does not rely on is_owner(): before
+--    20261212000000_fix_is_owner.sql, is_owner() returned TRUE for every
+--    signed-in user (`current_user` inside SECURITY DEFINER is always the
+--    function owner). Keeping a separate check means location data stays
+--    owner-only even on a database where that fix has not been applied yet.
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.is_strict_owner()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+    SELECT (
+        COALESCE(auth.role(), '') = 'service_role'
+        OR COALESCE(current_setting('request.jwt.claim.role', true), '') = 'service_role'
+        OR COALESCE((public.get_current_user_role() = 'owner'), false)
+    );
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.is_strict_owner() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_strict_owner() TO authenticated, service_role;
+
+-- ============================================================================
+-- 1. Table
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.caller_locations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    caller_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    session_id UUID REFERENCES public.caller_work_sessions(id) ON DELETE SET NULL,
+    dial_attempt_id UUID REFERENCES public.dial_attempts(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('clock_in', 'call_proof')),
+    latitude DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    accuracy_m REAL CHECK (accuracy_m IS NULL OR accuracy_m >= 0),
+    is_mocked BOOLEAN NOT NULL DEFAULT FALSE, -- device reported a mock/fake GPS provider
+    captured_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Retries / offline replays must be idempotent: one clock_in point per session,
+-- one call_proof point per dial attempt.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_caller_locations_clock_in
+ON public.caller_locations (session_id)
+WHERE kind = 'clock_in' AND session_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_caller_locations_call_proof
+ON public.caller_locations (dial_attempt_id)
+WHERE kind = 'call_proof' AND dial_attempt_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_caller_locations_caller_time
+ON public.caller_locations (caller_id, captured_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_caller_locations_time
+ON public.caller_locations (captured_at DESC);
+
+-- ============================================================================
+-- 2. Row Level Security
+-- ============================================================================
+
+ALTER TABLE public.caller_locations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "caller_locations_owner_select" ON public.caller_locations;
+CREATE POLICY "caller_locations_owner_select"
+ON public.caller_locations FOR SELECT
+TO authenticated
+USING (public.is_strict_owner());
+
+DROP POLICY IF EXISTS "caller_locations_self_select" ON public.caller_locations;
+CREATE POLICY "caller_locations_self_select"
+ON public.caller_locations FOR SELECT
+TO authenticated
+USING (caller_id = auth.uid());
+
+-- No INSERT / UPDATE / DELETE policies: writes go through record_caller_location().
+REVOKE INSERT, UPDATE, DELETE ON public.caller_locations FROM anon, authenticated;
+
+-- ============================================================================
+-- 3. Realtime (owner dashboard live view; RLS still applies to subscribers)
+-- ============================================================================
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime')
+       AND NOT EXISTS (
+            SELECT 1 FROM pg_publication_tables
+            WHERE pubname = 'supabase_realtime'
+              AND schemaname = 'public'
+              AND tablename = 'caller_locations'
+       ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.caller_locations;
+    END IF;
+END $$;
+
+-- ============================================================================
+-- 4. RPC: record_caller_location
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.record_caller_location(
+    p_kind TEXT,
+    p_latitude DOUBLE PRECISION,
+    p_longitude DOUBLE PRECISION,
+    p_accuracy_m REAL DEFAULT NULL,
+    p_dial_attempt_id UUID DEFAULT NULL,
+    p_captured_at TIMESTAMPTZ DEFAULT NULL,
+    p_is_mocked BOOLEAN DEFAULT FALSE
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+DECLARE
+    v_caller_id UUID := auth.uid();
+    v_session_id UUID;
+    v_attempt RECORD;
+    v_captured_at TIMESTAMPTZ;
+    v_id UUID;
+BEGIN
+    IF v_caller_id IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated';
+    END IF;
+
+    IF p_kind NOT IN ('clock_in', 'call_proof') THEN
+        RAISE EXCEPTION 'Invalid location kind: %', p_kind;
+    END IF;
+
+    IF p_latitude IS NULL OR p_longitude IS NULL
+       OR p_latitude NOT BETWEEN -90 AND 90
+       OR p_longitude NOT BETWEEN -180 AND 180 THEN
+        RAISE EXCEPTION 'Invalid coordinates.';
+    END IF;
+
+    -- Client clock may be skewed or the write may be an offline replay; accept a
+    -- client timestamp only if it is not in the future and not older than 48h.
+    v_captured_at := COALESCE(p_captured_at, now());
+    IF v_captured_at > now() + interval '2 minutes'
+       OR v_captured_at < now() - interval '48 hours' THEN
+        v_captured_at := now();
+    END IF;
+
+    IF p_kind = 'clock_in' THEN
+        -- Must be on duty: attach to the caller's active work session.
+        SELECT id INTO v_session_id
+        FROM public.caller_work_sessions
+        WHERE caller_id = v_caller_id AND is_active = TRUE
+        ORDER BY started_at DESC
+        LIMIT 1;
+
+        IF v_session_id IS NULL THEN
+            RAISE EXCEPTION 'NOT_CLOCKED_IN: Location can only be recorded during an active work shift.';
+        END IF;
+
+        INSERT INTO public.caller_locations
+            (caller_id, session_id, kind, latitude, longitude, accuracy_m, is_mocked, captured_at)
+        VALUES
+            (v_caller_id, v_session_id, 'clock_in', p_latitude, p_longitude, p_accuracy_m, COALESCE(p_is_mocked, FALSE), v_captured_at)
+        ON CONFLICT (session_id) WHERE kind = 'clock_in' AND session_id IS NOT NULL
+        DO NOTHING
+        RETURNING id INTO v_id;
+    ELSE
+        -- call_proof: must reference one of the caller's own dial attempts.
+        IF p_dial_attempt_id IS NULL THEN
+            RAISE EXCEPTION 'call_proof location requires a dial attempt id.';
+        END IF;
+
+        SELECT * INTO v_attempt
+        FROM public.dial_attempts
+        WHERE id = p_dial_attempt_id AND caller_id = v_caller_id;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Dial attempt not found or does not belong to you.';
+        END IF;
+
+        -- Link to the session that was active when the call was dialed (if any).
+        SELECT id INTO v_session_id
+        FROM public.caller_work_sessions
+        WHERE caller_id = v_caller_id
+          AND started_at <= v_attempt.dialed_at
+          AND (ended_at IS NULL OR ended_at >= v_attempt.dialed_at)
+        ORDER BY started_at DESC
+        LIMIT 1;
+
+        INSERT INTO public.caller_locations
+            (caller_id, session_id, dial_attempt_id, kind, latitude, longitude, accuracy_m, is_mocked, captured_at)
+        VALUES
+            (v_caller_id, v_session_id, p_dial_attempt_id, 'call_proof', p_latitude, p_longitude, p_accuracy_m, COALESCE(p_is_mocked, FALSE), v_captured_at)
+        ON CONFLICT (dial_attempt_id) WHERE kind = 'call_proof' AND dial_attempt_id IS NOT NULL
+        DO NOTHING
+        RETURNING id INTO v_id;
+    END IF;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'recorded', v_id IS NOT NULL,
+        'location_id', v_id
+    );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.record_caller_location(TEXT, DOUBLE PRECISION, DOUBLE PRECISION, REAL, UUID, TIMESTAMPTZ, BOOLEAN) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.record_caller_location(TEXT, DOUBLE PRECISION, DOUBLE PRECISION, REAL, UUID, TIMESTAMPTZ, BOOLEAN) TO authenticated, service_role;
+
+-- ============================================================================
+-- 5. RPC: get_latest_caller_locations (owner only)
+--    Latest point per caller + whether they are currently on duty.
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.get_latest_caller_locations()
+RETURNS TABLE (
+    caller_id UUID,
+    full_name TEXT,
+    is_on_duty BOOLEAN,
+    location_id UUID,
+    kind TEXT,
+    latitude DOUBLE PRECISION,
+    longitude DOUBLE PRECISION,
+    accuracy_m REAL,
+    is_mocked BOOLEAN,
+    captured_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+BEGIN
+    IF NOT public.is_strict_owner() THEN
+        RAISE EXCEPTION 'Access denied: owner only.';
+    END IF;
+
+    RETURN QUERY
+    SELECT DISTINCT ON (l.caller_id)
+        l.caller_id,
+        p.full_name,
+        EXISTS (
+            SELECT 1 FROM public.caller_work_sessions s
+            WHERE s.caller_id = l.caller_id AND s.is_active = TRUE
+        ) AS is_on_duty,
+        l.id,
+        l.kind,
+        l.latitude,
+        l.longitude,
+        l.accuracy_m,
+        l.is_mocked,
+        l.captured_at
+    FROM public.caller_locations l
+    JOIN public.profiles p ON p.id = l.caller_id
+    ORDER BY l.caller_id, l.captured_at DESC;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.get_latest_caller_locations() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_latest_caller_locations() TO authenticated, service_role;
+
+-- ============================================================================
+-- 6. Retention (matches the 90-day policy in the employee agreement)
+--    Schedule with pg_cron or a Supabase scheduled function, e.g.:
+--      SELECT cron.schedule('purge-caller-locations', '0 3 * * *',
+--                           $$SELECT public.purge_old_caller_locations()$$);
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.purge_old_caller_locations(p_days INT DEFAULT 90)
+RETURNS INT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_deleted INT;
+BEGIN
+    DELETE FROM public.caller_locations
+    WHERE captured_at < now() - make_interval(days => p_days);
+    GET DIAGNOSTICS v_deleted = ROW_COUNT;
+    RETURN v_deleted;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.purge_old_caller_locations(INT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.purge_old_caller_locations(INT) TO service_role;
+
+
+-- 20261212000002_admin_live_dashboard.sql
+-- 20261212000002_admin_live_dashboard.sql
+-- Owner-only read models for the admin Live Dashboard (/live in the web portal):
+--   1. get_live_team_overview()          one row per caller: duty state, today's
+--                                         numbers, current call, last location
+--   2. get_caller_live_details(caller)   everything about one caller as JSON
+--
+-- Both use public.is_strict_owner() (see 20261212000001_caller_locations.sql),
+-- rather than public.is_owner(), so they stay owner-only even on a database
+-- that has not yet applied 20261212000000_fix_is_owner.sql.
+-- They only read data the platform already collects; nothing new is captured.
+
+-- ============================================================================
+-- Helpers: today's window in the workday timezone, and seconds worked in a window
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.work_seconds_between(
+    p_caller_id UUID,
+    p_from TIMESTAMPTZ,
+    p_to TIMESTAMPTZ
+)
+RETURNS INTEGER
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT COALESCE(SUM(GREATEST(0, EXTRACT(EPOCH FROM (
+               LEAST(COALESCE(s.ended_at, now()), p_to) - GREATEST(s.started_at, p_from)
+           )))), 0)::INTEGER
+    FROM public.caller_work_sessions s
+    WHERE s.caller_id = p_caller_id
+      AND s.started_at < p_to
+      AND COALESCE(s.ended_at, now()) > p_from;
+$$;
+
+-- Internal helper: not callable by API clients.
+REVOKE EXECUTE ON FUNCTION public.work_seconds_between(UUID, TIMESTAMPTZ, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.work_seconds_between(UUID, TIMESTAMPTZ, TIMESTAMPTZ) TO service_role;
+
+-- ============================================================================
+-- 1. Team overview
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.get_live_team_overview()
+RETURNS TABLE (
+    caller_id UUID,
+    full_name TEXT,
+    email TEXT,
+    mobile_e164 TEXT,
+    role TEXT,
+    is_active BOOLEAN,
+    status TEXT,                    -- 'on_call' | 'on_duty' | 'off_duty' | 'inactive'
+    session_started_at TIMESTAMPTZ,
+    active_seconds_today INTEGER,
+    current_lead_name TEXT,
+    current_dialed_at TIMESTAMPTZ,
+    calls_today INTEGER,
+    connected_today INTEGER,
+    interested_today INTEGER,
+    talk_seconds_today INTEGER,
+    last_call_at TIMESTAMPTZ,
+    open_flags INTEGER,
+    location_kind TEXT,
+    latitude DOUBLE PRECISION,
+    longitude DOUBLE PRECISION,
+    accuracy_m REAL,
+    is_mocked BOOLEAN,
+    location_captured_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+DECLARE
+    v_tz TEXT := public.get_workday_timezone();
+    v_today DATE;
+    v_day_start TIMESTAMPTZ;
+    v_day_end TIMESTAMPTZ;
+BEGIN
+    IF NOT public.is_strict_owner() THEN
+        RAISE EXCEPTION 'Access denied: owner only.';
+    END IF;
+
+    v_today := (now() AT TIME ZONE v_tz)::DATE;
+    v_day_start := v_today::timestamp AT TIME ZONE v_tz;
+    v_day_end := (v_today + 1)::timestamp AT TIME ZONE v_tz;
+
+    RETURN QUERY
+    SELECT
+        p.id,
+        p.full_name,
+        p.email,
+        p.mobile_e164,
+        p.role::TEXT,
+        p.is_active,
+        CASE
+            WHEN NOT p.is_active THEN 'inactive'
+            WHEN ws.id IS NOT NULL AND da.id IS NOT NULL THEN 'on_call'
+            WHEN ws.id IS NOT NULL THEN 'on_duty'
+            ELSE 'off_duty'
+        END,
+        ws.started_at,
+        public.work_seconds_between(p.id, v_day_start, v_day_end),
+        CASE WHEN ws.id IS NOT NULL THEN COALESCE(ld.name, ld.company, ld.phone_e164) END,
+        CASE WHEN ws.id IS NOT NULL THEN da.dialed_at END,
+        COALESCE(ct.calls, 0),
+        COALESCE(ct.connected, 0),
+        COALESCE(ct.interested, 0),
+        COALESCE(ct.talk_secs, 0),
+        lc.last_call_at,
+        COALESCE(fl.open_flags, 0),
+        loc.kind,
+        loc.latitude,
+        loc.longitude,
+        loc.accuracy_m,
+        loc.is_mocked,
+        loc.captured_at
+    FROM public.profiles p
+    LEFT JOIN LATERAL (
+        SELECT s.id, s.started_at
+        FROM public.caller_work_sessions s
+        WHERE s.caller_id = p.id AND s.is_active = TRUE
+        ORDER BY s.started_at DESC
+        LIMIT 1
+    ) ws ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT a.id, a.lead_id, a.dialed_at
+        FROM public.dial_attempts a
+        WHERE a.caller_id = p.id AND a.status = 'open'
+        ORDER BY a.dialed_at DESC
+        LIMIT 1
+    ) da ON TRUE
+    LEFT JOIN public.leads ld ON ld.id = da.lead_id
+    LEFT JOIN LATERAL (
+        SELECT
+            COUNT(*)::INTEGER AS calls,
+            COUNT(*) FILTER (WHERE d.connected)::INTEGER AS connected,
+            COUNT(*) FILTER (WHERE d.outcome = 'interested')::INTEGER AS interested,
+            COALESCE(SUM(c.talk_secs), 0)::INTEGER AS talk_secs
+        FROM public.calls c
+        LEFT JOIN public.dispositions d ON d.call_id = c.id
+        WHERE c.caller_id = p.id
+          AND c.initiated_at >= v_day_start AND c.initiated_at < v_day_end
+    ) ct ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT MAX(c.initiated_at) AS last_call_at
+        FROM public.calls c
+        WHERE c.caller_id = p.id
+    ) lc ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT COUNT(*)::INTEGER AS open_flags
+        FROM public.flags f
+        WHERE f.caller_id = p.id AND f.status = 'open'
+    ) fl ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT l.kind, l.latitude, l.longitude, l.accuracy_m, l.is_mocked, l.captured_at
+        FROM public.caller_locations l
+        WHERE l.caller_id = p.id
+        ORDER BY l.captured_at DESC
+        LIMIT 1
+    ) loc ON TRUE
+    WHERE p.role <> 'owner'
+    ORDER BY
+        CASE
+            WHEN NOT p.is_active THEN 3
+            WHEN ws.id IS NOT NULL AND da.id IS NOT NULL THEN 0
+            WHEN ws.id IS NOT NULL THEN 1
+            ELSE 2
+        END,
+        p.full_name;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.get_live_team_overview() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_live_team_overview() TO authenticated, service_role;
+
+-- ============================================================================
+-- 2. Full details for one caller
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.get_caller_live_details(p_caller_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+DECLARE
+    v_tz TEXT := public.get_workday_timezone();
+    v_today DATE;
+    v_day_start TIMESTAMPTZ;
+    v_day_end TIMESTAMPTZ;
+    v_profile RECORD;
+    v_session RECORD;
+    v_result JSONB;
+BEGIN
+    IF NOT public.is_strict_owner() THEN
+        RAISE EXCEPTION 'Access denied: owner only.';
+    END IF;
+
+    SELECT * INTO v_profile FROM public.profiles WHERE id = p_caller_id;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+
+    v_today := (now() AT TIME ZONE v_tz)::DATE;
+    v_day_start := v_today::timestamp AT TIME ZONE v_tz;
+    v_day_end := (v_today + 1)::timestamp AT TIME ZONE v_tz;
+
+    SELECT s.id, s.started_at INTO v_session
+    FROM public.caller_work_sessions s
+    WHERE s.caller_id = p_caller_id AND s.is_active = TRUE
+    ORDER BY s.started_at DESC
+    LIMIT 1;
+
+    v_result := jsonb_build_object(
+        'generated_at', now(),
+        'timezone', v_tz,
+        'workday', v_today,
+
+        'profile', jsonb_build_object(
+            'id', v_profile.id,
+            'full_name', v_profile.full_name,
+            'email', v_profile.email,
+            'mobile_e164', v_profile.mobile_e164,
+            'mobile_verified_at', v_profile.mobile_verified_at,
+            'role', v_profile.role,
+            'is_active', v_profile.is_active,
+            'created_at', v_profile.created_at
+        ),
+
+        'duty', jsonb_build_object(
+            'is_on_duty', v_session.id IS NOT NULL,
+            'session_id', v_session.id,
+            'session_started_at', v_session.started_at,
+            'active_seconds_today', public.work_seconds_between(p_caller_id, v_day_start, v_day_end),
+            'quota_target_seconds', 7200,
+            'sessions_today', COALESCE((
+                SELECT jsonb_agg(jsonb_build_object(
+                    'started_at', s.started_at,
+                    'ended_at', s.ended_at,
+                    'is_active', s.is_active,
+                    'duration_seconds', CASE WHEN s.is_active
+                        THEN GREATEST(0, EXTRACT(EPOCH FROM (now() - s.started_at)))::INTEGER
+                        ELSE s.duration_seconds END
+                ) ORDER BY s.started_at)
+                FROM public.caller_work_sessions s
+                WHERE s.caller_id = p_caller_id
+                  AND s.started_at < v_day_end
+                  AND COALESCE(s.ended_at, now()) > v_day_start
+            ), '[]'::jsonb)
+        ),
+
+        'current_call', (
+            SELECT jsonb_build_object(
+                'dial_attempt_id', a.id,
+                'dialed_at', a.dialed_at,
+                'lead_id', l.id,
+                'lead_name', l.name,
+                'lead_company', l.company,
+                'lead_phone', l.phone_e164
+            )
+            FROM public.dial_attempts a
+            JOIN public.leads l ON l.id = a.lead_id
+            WHERE a.caller_id = p_caller_id AND a.status = 'open'
+            ORDER BY a.dialed_at DESC
+            LIMIT 1
+        ),
+
+        'today', (
+            SELECT jsonb_build_object(
+                'calls', COUNT(*),
+                'connected', COUNT(*) FILTER (WHERE d.connected),
+                'interested', COUNT(*) FILTER (WHERE d.outcome = 'interested'),
+                'not_interested', COUNT(*) FILTER (WHERE d.outcome = 'not_interested'),
+                'not_connected', COUNT(*) FILTER (WHERE d.outcome = 'not_connected'),
+                'talk_seconds', COALESCE(SUM(c.talk_secs), 0),
+                'device_verified', COUNT(*) FILTER (WHERE c.source = 'device_log'),
+                'manual', COUNT(*) FILTER (WHERE c.source <> 'device_log')
+            )
+            FROM public.calls c
+            LEFT JOIN public.dispositions d ON d.call_id = c.id
+            WHERE c.caller_id = p_caller_id
+              AND c.initiated_at >= v_day_start AND c.initiated_at < v_day_end
+        ),
+
+        'last_7_days', (
+            SELECT jsonb_agg(jsonb_build_object(
+                'date', dd.day,
+                'calls', COALESCE(agg.calls, 0),
+                'connected', COALESCE(agg.connected, 0),
+                'interested', COALESCE(agg.interested, 0),
+                'talk_seconds', COALESCE(agg.talk_secs, 0),
+                'work_seconds', public.work_seconds_between(p_caller_id, dd.day_start, dd.day_end)
+            ) ORDER BY dd.day DESC)
+            FROM (
+                SELECT g::DATE AS day,
+                       g::DATE::timestamp AT TIME ZONE v_tz AS day_start,
+                       (g::DATE + 1)::timestamp AT TIME ZONE v_tz AS day_end
+                FROM generate_series(v_today - 6, v_today, INTERVAL '1 day') g
+            ) dd
+            LEFT JOIN LATERAL (
+                SELECT COUNT(*) AS calls,
+                       COUNT(*) FILTER (WHERE d.connected) AS connected,
+                       COUNT(*) FILTER (WHERE d.outcome = 'interested') AS interested,
+                       SUM(c.talk_secs) AS talk_secs
+                FROM public.calls c
+                LEFT JOIN public.dispositions d ON d.call_id = c.id
+                WHERE c.caller_id = p_caller_id
+                  AND c.initiated_at >= dd.day_start AND c.initiated_at < dd.day_end
+            ) agg ON TRUE
+        ),
+
+        'leads', jsonb_build_object(
+            'assigned_total', (SELECT COUNT(*) FROM public.leads l WHERE l.assigned_to = p_caller_id),
+            'by_status', COALESCE((
+                SELECT jsonb_object_agg(x.status, x.n)
+                FROM (
+                    SELECT l.status::TEXT AS status, COUNT(*) AS n
+                    FROM public.leads l
+                    WHERE l.assigned_to = p_caller_id
+                    GROUP BY l.status
+                ) x
+            ), '{}'::jsonb)
+        ),
+
+        'follow_ups', jsonb_build_object(
+            'open', (SELECT COUNT(*) FROM public.follow_ups f
+                     WHERE f.assigned_to = p_caller_id AND f.status = 'open'),
+            'overdue', (SELECT COUNT(*) FROM public.follow_ups f
+                        WHERE f.assigned_to = p_caller_id AND f.status = 'open' AND f.due_at < now()),
+            'upcoming', COALESCE((
+                SELECT jsonb_agg(u ORDER BY u.due_at)
+                FROM (
+                    SELECT f.id, f.due_at, f.type, l.name AS lead_name, l.company AS lead_company
+                    FROM public.follow_ups f
+                    JOIN public.leads l ON l.id = f.lead_id
+                    WHERE f.assigned_to = p_caller_id AND f.status = 'open'
+                    ORDER BY f.due_at
+                    LIMIT 5
+                ) u
+            ), '[]'::jsonb)
+        ),
+
+        'recent_calls', COALESCE((
+            SELECT jsonb_agg(rc ORDER BY rc.initiated_at DESC)
+            FROM (
+                SELECT
+                    c.id,
+                    c.initiated_at,
+                    c.ended_at,
+                    c.talk_secs,
+                    c.source,
+                    l.name AS lead_name,
+                    l.company AS lead_company,
+                    l.phone_e164 AS lead_phone,
+                    d.outcome,
+                    d.connected,
+                    d.caller_claimed_connected,
+                    d.note,
+                    (SELECT array_agg(r.label ORDER BY r.sort_order)
+                     FROM public.reasons r WHERE r.id = ANY(d.reason_ids)) AS reasons,
+                    loc.latitude,
+                    loc.longitude,
+                    loc.accuracy_m,
+                    loc.is_mocked
+                FROM public.calls c
+                LEFT JOIN public.leads l ON l.id = c.lead_id
+                LEFT JOIN public.dispositions d ON d.call_id = c.id
+                LEFT JOIN LATERAL (
+                    -- submit_call_dialog stores calls.initiated_at = dial_attempts.dialed_at
+                    SELECT cl.latitude, cl.longitude, cl.accuracy_m, cl.is_mocked
+                    FROM public.dial_attempts a
+                    JOIN public.caller_locations cl
+                      ON cl.dial_attempt_id = a.id AND cl.kind = 'call_proof'
+                    WHERE a.caller_id = c.caller_id
+                      AND a.lead_id = c.lead_id
+                      AND a.dialed_at = c.initiated_at
+                    LIMIT 1
+                ) loc ON TRUE
+                WHERE c.caller_id = p_caller_id
+                ORDER BY c.initiated_at DESC
+                LIMIT 25
+            ) rc
+        ), '[]'::jsonb),
+
+        'locations_today', COALESCE((
+            SELECT jsonb_agg(jsonb_build_object(
+                'id', l.id,
+                'kind', l.kind,
+                'latitude', l.latitude,
+                'longitude', l.longitude,
+                'accuracy_m', l.accuracy_m,
+                'is_mocked', l.is_mocked,
+                'captured_at', l.captured_at
+            ) ORDER BY l.captured_at)
+            FROM public.caller_locations l
+            WHERE l.caller_id = p_caller_id
+              AND l.captured_at >= v_day_start AND l.captured_at < v_day_end
+        ), '[]'::jsonb),
+
+        'last_location', (
+            SELECT jsonb_build_object(
+                'kind', l.kind,
+                'latitude', l.latitude,
+                'longitude', l.longitude,
+                'accuracy_m', l.accuracy_m,
+                'is_mocked', l.is_mocked,
+                'captured_at', l.captured_at
+            )
+            FROM public.caller_locations l
+            WHERE l.caller_id = p_caller_id
+            ORDER BY l.captured_at DESC
+            LIMIT 1
+        ),
+
+        'flags', jsonb_build_object(
+            'open', (SELECT COUNT(*) FROM public.flags f
+                     WHERE f.caller_id = p_caller_id AND f.status = 'open'),
+            'recent', COALESCE((
+                SELECT jsonb_agg(fr ORDER BY fr.created_at DESC)
+                FROM (
+                    SELECT f.id, f.rule_code, f.severity, f.status, f.created_at
+                    FROM public.flags f
+                    WHERE f.caller_id = p_caller_id
+                    ORDER BY f.created_at DESC
+                    LIMIT 5
+                ) fr
+            ), '[]'::jsonb)
+        ),
+
+        'devices', COALESCE((
+            SELECT jsonb_agg(jsonb_build_object(
+                'id', dv.id,
+                'device_label', dv.device_label,
+                'app_version', dv.app_version,
+                'last_sync_at', dv.last_sync_at,
+                'permissions_ok', dv.permissions_ok
+            ) ORDER BY dv.last_sync_at DESC NULLS LAST)
+            FROM public.devices dv
+            WHERE dv.profile_id = p_caller_id
+        ), '[]'::jsonb)
+    );
+
+    RETURN v_result;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.get_caller_live_details(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_caller_live_details(UUID) TO authenticated, service_role;
+
+
+-- 20261212000003_call_recordings.sql
+-- 20261212000003_call_recordings.sql
+-- Call recordings for owner review.
+--
+-- How recordings get here: Android blocks third-party apps from recording phone
+-- calls, so the caller app does NOT record anything itself. The phone's own
+-- dialer records the call (automatic call recording, a setting on Samsung,
+-- Xiaomi, Oppo, Realme, Vivo, OnePlus and other dialers). After the caller
+-- submits the post-call dialog, the app finds that dialer recording for THAT
+-- lead's call only (matched by number, time and duration), uploads it to the
+-- private 'call-recordings' bucket and attaches it with attach_call_recording().
+--
+-- Who can listen: owners only. The web portal signs a short-lived URL on the
+-- server after checking the owner role, and every play is written to
+-- call_recording_access_log. Callers can see and play only their own calls'
+-- recordings, never anyone else's.
+--
+-- Owners can switch the feature off with set_call_recording_settings(); the app
+-- then stops uploading and this function refuses new recordings.
+-- Retention: scripts/purge-call-recordings.ts deletes audio older than
+-- settings.call_recording.retention_days (default 90).
+
+-- ============================================================================
+-- 1. Setting: on/off switch and retention
+-- ============================================================================
+
+INSERT INTO public.settings (key, value, description)
+VALUES (
+    'call_recording',
+    '{"enabled": true, "retention_days": 90}'::jsonb,
+    'Upload the phone''s own call recordings for lead calls made through the app, and how many days to keep them'
+)
+ON CONFLICT (key) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION public.is_call_recording_enabled()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT COALESCE(
+        (SELECT (value ->> 'enabled')::boolean FROM public.settings WHERE key = 'call_recording'),
+        false
+    );
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.is_call_recording_enabled() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_call_recording_enabled() TO authenticated, service_role;
+
+-- Owner-only switch (uses is_strict_owner from 20261212000001).
+CREATE OR REPLACE FUNCTION public.set_call_recording_settings(
+    p_enabled BOOLEAN,
+    p_retention_days INT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+DECLARE
+    v_current JSONB;
+    v_retention INT;
+BEGIN
+    IF NOT public.is_strict_owner() THEN
+        RAISE EXCEPTION 'Access denied: owner only.';
+    END IF;
+    IF p_enabled IS NULL THEN
+        RAISE EXCEPTION 'p_enabled is required.';
+    END IF;
+
+    SELECT value INTO v_current FROM public.settings WHERE key = 'call_recording';
+    v_retention := COALESCE(p_retention_days, (v_current ->> 'retention_days')::int, 90);
+    IF v_retention < 1 OR v_retention > 3650 THEN
+        RAISE EXCEPTION 'Retention must be between 1 and 3650 days.';
+    END IF;
+
+    INSERT INTO public.settings (key, value, description, updated_at)
+    VALUES (
+        'call_recording',
+        jsonb_build_object('enabled', p_enabled, 'retention_days', v_retention),
+        'Upload the phone''s own call recordings for lead calls made through the app, and how many days to keep them',
+        timezone('utc'::text, now())
+    )
+    ON CONFLICT (key) DO UPDATE
+        SET value = EXCLUDED.value,
+            updated_at = EXCLUDED.updated_at;
+
+    RETURN jsonb_build_object('enabled', p_enabled, 'retention_days', v_retention);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.set_call_recording_settings(BOOLEAN, INT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.set_call_recording_settings(BOOLEAN, INT) TO authenticated, service_role;
+
+-- ============================================================================
+-- 2. Recordings table
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.call_recordings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    call_id UUID NOT NULL UNIQUE REFERENCES public.calls(id) ON DELETE CASCADE,
+    dial_attempt_id UUID UNIQUE REFERENCES public.dial_attempts(id) ON DELETE SET NULL,
+    caller_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    lead_id UUID REFERENCES public.leads(id) ON DELETE SET NULL,
+    storage_path TEXT NOT NULL UNIQUE,
+    mime_type TEXT NOT NULL,
+    size_bytes BIGINT NOT NULL CHECK (size_bytes > 0),
+    duration_seconds INT CHECK (duration_seconds IS NULL OR duration_seconds BETWEEN 0 AND 14400),
+    recorded_at TIMESTAMPTZ,
+    -- How the app matched the dialer file to the call: 'number_in_name' (the lead's
+    -- number is in the file name) or 'time_and_duration' (timing and length only)
+    match_method TEXT NOT NULL CHECK (match_method IN ('number_in_name', 'time_and_duration')),
+    -- Folder and file name on the phone, e.g. 'Recordings/Call/' + '...m4a' (diagnostics)
+    source_path TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+);
+
+CREATE INDEX IF NOT EXISTS idx_call_recordings_caller_created
+    ON public.call_recordings (caller_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_call_recordings_created
+    ON public.call_recordings (created_at);
+
+ALTER TABLE public.call_recordings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Owners can view call recordings" ON public.call_recordings;
+CREATE POLICY "Owners can view call recordings"
+    ON public.call_recordings FOR SELECT
+    TO authenticated
+    USING (public.is_strict_owner());
+
+DROP POLICY IF EXISTS "Callers can view their own call recordings" ON public.call_recordings;
+CREATE POLICY "Callers can view their own call recordings"
+    ON public.call_recordings FOR SELECT
+    TO authenticated
+    USING (caller_id = auth.uid());
+
+-- No direct writes: rows come only from attach_call_recording() (or the service role).
+REVOKE INSERT, UPDATE, DELETE ON public.call_recordings FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.call_recordings TO authenticated;
+GRANT ALL ON public.call_recordings TO service_role;
+
+-- Keep the legacy calls.recording_path column in step for older reports.
+CREATE OR REPLACE FUNCTION public.sync_call_recording_path()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        UPDATE public.calls SET recording_path = NULL
+         WHERE id = OLD.call_id AND recording_path = OLD.storage_path;
+        RETURN OLD;
+    END IF;
+    UPDATE public.calls SET recording_path = NEW.storage_path WHERE id = NEW.call_id;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_sync_call_recording_path ON public.call_recordings;
+CREATE TRIGGER trg_sync_call_recording_path
+    AFTER INSERT OR DELETE ON public.call_recordings
+    FOR EACH ROW EXECUTE FUNCTION public.sync_call_recording_path();
+
+-- ============================================================================
+-- 3. Who listened, and when
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.call_recording_access_log (
+    id BIGSERIAL PRIMARY KEY,
+    recording_id UUID REFERENCES public.call_recordings(id) ON DELETE SET NULL,
+    call_id UUID,
+    accessed_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    accessed_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+);
+
+CREATE INDEX IF NOT EXISTS idx_call_recording_access_recording
+    ON public.call_recording_access_log (recording_id, accessed_at DESC);
+
+ALTER TABLE public.call_recording_access_log ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Owners can view recording access log" ON public.call_recording_access_log;
+CREATE POLICY "Owners can view recording access log"
+    ON public.call_recording_access_log FOR SELECT
+    TO authenticated
+    USING (public.is_strict_owner());
+
+-- Written by the web portal's server route with the service role only.
+REVOKE INSERT, UPDATE, DELETE ON public.call_recording_access_log FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.call_recording_access_log TO authenticated;
+GRANT ALL ON public.call_recording_access_log TO service_role;
+GRANT USAGE, SELECT ON SEQUENCE public.call_recording_access_log_id_seq TO service_role;
+
+-- ============================================================================
+-- 4. Private storage bucket: callers may only add files to their own folder
+--    ('<caller uuid>/<dial attempt uuid>.<ext>') and read back their own files.
+--    Nobody but the service role can overwrite or delete, or read other callers'
+--    files; owners listen through short-lived signed URLs made by the server.
+-- ============================================================================
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('call-recordings', 'call-recordings', false, 52428800, ARRAY['audio/*'])
+ON CONFLICT (id) DO UPDATE
+    SET public = false,
+        file_size_limit = EXCLUDED.file_size_limit,
+        allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS "Callers upload their own call recordings" ON storage.objects;
+CREATE POLICY "Callers upload their own call recordings"
+    ON storage.objects FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        bucket_id = 'call-recordings'
+        AND (storage.foldername(name))[1] = auth.uid()::text
+        AND public.is_call_recording_enabled()
+    );
+
+-- A caller may read back only files in their own folder (needed by the storage
+-- API for upload retries, and lets an employee hear their own calls).
+DROP POLICY IF EXISTS "Callers read their own call recordings" ON storage.objects;
+CREATE POLICY "Callers read their own call recordings"
+    ON storage.objects FOR SELECT
+    TO authenticated
+    USING (
+        bucket_id = 'call-recordings'
+        AND (storage.foldername(name))[1] = auth.uid()::text
+    );
+
+-- ============================================================================
+-- 5. attach_call_recording(): link an uploaded file to the caller's own call
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.attach_call_recording(
+    p_dial_attempt_id UUID,
+    p_storage_path TEXT,
+    p_mime_type TEXT,
+    p_size_bytes BIGINT,
+    p_duration_seconds INT,
+    p_recorded_at TIMESTAMPTZ,
+    p_match_method TEXT,
+    p_source_path TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, storage, pg_temp
+AS $$
+DECLARE
+    v_caller_id UUID := auth.uid();
+    v_attempt RECORD;
+    v_call_id UUID;
+    v_object RECORD;
+    v_size BIGINT;
+    v_mime TEXT;
+    v_id UUID;
+    v_existing UUID;
+BEGIN
+    IF v_caller_id IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated';
+    END IF;
+
+    IF NOT public.is_call_recording_enabled() THEN
+        RAISE EXCEPTION 'RECORDING_DISABLED: Call recording is switched off.';
+    END IF;
+
+    SELECT * INTO v_attempt FROM public.dial_attempts WHERE id = p_dial_attempt_id;
+    IF NOT FOUND OR v_attempt.caller_id <> v_caller_id THEN
+        RAISE EXCEPTION 'Dial attempt not found.';
+    END IF;
+
+    -- The post-call dialog must already be submitted (same lookup as submit_call_dialog).
+    SELECT id INTO v_call_id
+      FROM public.calls
+     WHERE lead_id = v_attempt.lead_id
+       AND caller_id = v_caller_id
+       AND initiated_at = v_attempt.dialed_at
+     ORDER BY created_at
+     LIMIT 1;
+    IF v_call_id IS NULL THEN
+        RAISE EXCEPTION 'CALL_NOT_SUBMITTED: Submit the post-call dialog first.';
+    END IF;
+
+    -- Already attached? Idempotent for retries.
+    SELECT id INTO v_existing FROM public.call_recordings WHERE call_id = v_call_id;
+    IF v_existing IS NOT NULL THEN
+        RETURN jsonb_build_object('success', true, 'duplicate', true,
+                                  'recording_id', v_existing, 'call_id', v_call_id);
+    END IF;
+
+    -- The file must sit in the caller's own folder and be named after this attempt.
+    IF p_storage_path IS NULL
+       OR p_storage_path !~ ('^' || v_caller_id::text || '/' || p_dial_attempt_id::text || '\.[a-z0-9]{1,5}$') THEN
+        RAISE EXCEPTION 'Invalid storage path.';
+    END IF;
+
+    SELECT * INTO v_object
+      FROM storage.objects
+     WHERE bucket_id = 'call-recordings' AND name = p_storage_path;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Recording file not found in storage.';
+    END IF;
+
+    IF p_match_method IS NULL OR p_match_method NOT IN ('number_in_name', 'time_and_duration') THEN
+        RAISE EXCEPTION 'Invalid match method.';
+    END IF;
+
+    -- Trust the stored object's size and type over what the client says.
+    v_size := COALESCE(NULLIF(v_object.metadata ->> 'size', '')::bigint, p_size_bytes);
+    v_mime := COALESCE(NULLIF(v_object.metadata ->> 'mimetype', ''), p_mime_type, 'audio/mpeg');
+    IF v_size IS NULL OR v_size <= 0 THEN
+        RAISE EXCEPTION 'Recording file is empty.';
+    END IF;
+    IF v_mime NOT LIKE 'audio/%' THEN
+        RAISE EXCEPTION 'Recording must be an audio file.';
+    END IF;
+
+    INSERT INTO public.call_recordings (
+        call_id, dial_attempt_id, caller_id, lead_id, storage_path, mime_type,
+        size_bytes, duration_seconds, recorded_at, match_method, source_path
+    ) VALUES (
+        v_call_id, p_dial_attempt_id, v_caller_id, v_attempt.lead_id, p_storage_path, v_mime,
+        v_size,
+        CASE WHEN p_duration_seconds BETWEEN 0 AND 14400 THEN p_duration_seconds END,
+        CASE WHEN p_recorded_at BETWEEN now() - interval '7 days' AND now() + interval '5 minutes'
+             THEN p_recorded_at END,
+        p_match_method,
+        left(p_source_path, 300)
+    )
+    ON CONFLICT (call_id) DO NOTHING
+    RETURNING id INTO v_id;
+
+    IF v_id IS NULL THEN
+        SELECT id INTO v_id FROM public.call_recordings WHERE call_id = v_call_id;
+        RETURN jsonb_build_object('success', true, 'duplicate', true,
+                                  'recording_id', v_id, 'call_id', v_call_id);
+    END IF;
+
+    RETURN jsonb_build_object('success', true, 'duplicate', false,
+                              'recording_id', v_id, 'call_id', v_call_id);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.attach_call_recording(UUID, TEXT, TEXT, BIGINT, INT, TIMESTAMPTZ, TEXT, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.attach_call_recording(UUID, TEXT, TEXT, BIGINT, INT, TIMESTAMPTZ, TEXT, TEXT) TO authenticated, service_role;
+
+
+-- 20261212000004_live_location.sql
+-- 20261212000004_live_location.sql
+-- Continuous on-duty location sharing.
+--
+-- Adds a third location kind, 'live': a stream of GPS points sent by the Zion
+-- Call Tracker app while the employee is clocked in, so owners can watch the
+-- team move in real time on the Live Dashboard. Same rules as the other kinds:
+--   * only while on duty (an active work session is required);
+--   * written only through record_caller_location() (no direct table writes);
+--   * owners and the employee themselves can read, nobody else.
+-- When the employee clocks out, the app stops the stream, so there is no
+-- off-duty or background-while-off-duty tracking.
+--
+-- Unlike 'clock_in' and 'call_proof' there is no idempotency key: many points
+-- are expected per shift. To bound row growth and ignore a misbehaving client,
+-- the function keeps at most one 'live' point per ~15 seconds per session.
+
+-- 1. Allow the new kind.
+ALTER TABLE public.caller_locations DROP CONSTRAINT IF EXISTS caller_locations_kind_check;
+ALTER TABLE public.caller_locations
+    ADD CONSTRAINT caller_locations_kind_check
+    CHECK (kind IN ('clock_in', 'call_proof', 'live'));
+
+-- Helps the per-session throttle check and shift trail queries.
+CREATE INDEX IF NOT EXISTS idx_caller_locations_session_live
+ON public.caller_locations (session_id, captured_at DESC)
+WHERE kind = 'live';
+
+-- 2. Teach record_caller_location about 'live'.
+CREATE OR REPLACE FUNCTION public.record_caller_location(
+    p_kind TEXT,
+    p_latitude DOUBLE PRECISION,
+    p_longitude DOUBLE PRECISION,
+    p_accuracy_m REAL DEFAULT NULL,
+    p_dial_attempt_id UUID DEFAULT NULL,
+    p_captured_at TIMESTAMPTZ DEFAULT NULL,
+    p_is_mocked BOOLEAN DEFAULT FALSE
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+DECLARE
+    v_caller_id UUID := auth.uid();
+    v_session_id UUID;
+    v_attempt RECORD;
+    v_captured_at TIMESTAMPTZ;
+    v_id UUID;
+BEGIN
+    IF v_caller_id IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated';
+    END IF;
+
+    IF p_kind NOT IN ('clock_in', 'call_proof', 'live') THEN
+        RAISE EXCEPTION 'Invalid location kind: %', p_kind;
+    END IF;
+
+    IF p_latitude IS NULL OR p_longitude IS NULL
+       OR p_latitude NOT BETWEEN -90 AND 90
+       OR p_longitude NOT BETWEEN -180 AND 180 THEN
+        RAISE EXCEPTION 'Invalid coordinates.';
+    END IF;
+
+    v_captured_at := COALESCE(p_captured_at, now());
+    IF v_captured_at > now() + interval '2 minutes'
+       OR v_captured_at < now() - interval '48 hours' THEN
+        v_captured_at := now();
+    END IF;
+
+    IF p_kind IN ('clock_in', 'live') THEN
+        -- Must be on duty: attach to the caller's active work session.
+        SELECT id INTO v_session_id
+        FROM public.caller_work_sessions
+        WHERE caller_id = v_caller_id AND is_active = TRUE
+        ORDER BY started_at DESC
+        LIMIT 1;
+
+        IF v_session_id IS NULL THEN
+            RAISE EXCEPTION 'NOT_CLOCKED_IN: Location can only be recorded during an active work shift.';
+        END IF;
+
+        IF p_kind = 'clock_in' THEN
+            INSERT INTO public.caller_locations
+                (caller_id, session_id, kind, latitude, longitude, accuracy_m, is_mocked, captured_at)
+            VALUES
+                (v_caller_id, v_session_id, 'clock_in', p_latitude, p_longitude, p_accuracy_m, COALESCE(p_is_mocked, FALSE), v_captured_at)
+            ON CONFLICT (session_id) WHERE kind = 'clock_in' AND session_id IS NOT NULL
+            DO NOTHING
+            RETURNING id INTO v_id;
+        ELSE
+            -- live: keep at most one point per ~15s per session.
+            IF EXISTS (
+                SELECT 1 FROM public.caller_locations
+                WHERE session_id = v_session_id
+                  AND kind = 'live'
+                  AND captured_at > now() - interval '15 seconds'
+            ) THEN
+                RETURN jsonb_build_object('success', true, 'recorded', false, 'throttled', true);
+            END IF;
+
+            INSERT INTO public.caller_locations
+                (caller_id, session_id, kind, latitude, longitude, accuracy_m, is_mocked, captured_at)
+            VALUES
+                (v_caller_id, v_session_id, 'live', p_latitude, p_longitude, p_accuracy_m, COALESCE(p_is_mocked, FALSE), v_captured_at)
+            RETURNING id INTO v_id;
+        END IF;
+    ELSE
+        -- call_proof: must reference one of the caller's own dial attempts.
+        IF p_dial_attempt_id IS NULL THEN
+            RAISE EXCEPTION 'call_proof location requires a dial attempt id.';
+        END IF;
+
+        SELECT * INTO v_attempt
+        FROM public.dial_attempts
+        WHERE id = p_dial_attempt_id AND caller_id = v_caller_id;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Dial attempt not found or does not belong to you.';
+        END IF;
+
+        SELECT id INTO v_session_id
+        FROM public.caller_work_sessions
+        WHERE caller_id = v_caller_id
+          AND started_at <= v_attempt.dialed_at
+          AND (ended_at IS NULL OR ended_at >= v_attempt.dialed_at)
+        ORDER BY started_at DESC
+        LIMIT 1;
+
+        INSERT INTO public.caller_locations
+            (caller_id, session_id, dial_attempt_id, kind, latitude, longitude, accuracy_m, is_mocked, captured_at)
+        VALUES
+            (v_caller_id, v_session_id, p_dial_attempt_id, 'call_proof', p_latitude, p_longitude, p_accuracy_m, COALESCE(p_is_mocked, FALSE), v_captured_at)
+        ON CONFLICT (dial_attempt_id) WHERE kind = 'call_proof' AND dial_attempt_id IS NOT NULL
+        DO NOTHING
+        RETURNING id INTO v_id;
+    END IF;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'recorded', v_id IS NOT NULL,
+        'location_id', v_id
+    );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.record_caller_location(TEXT, DOUBLE PRECISION, DOUBLE PRECISION, REAL, UUID, TIMESTAMPTZ, BOOLEAN) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.record_caller_location(TEXT, DOUBLE PRECISION, DOUBLE PRECISION, REAL, UUID, TIMESTAMPTZ, BOOLEAN) TO authenticated, service_role;
+
+
+-- 20261212000005_recent_activity.sql
+-- 20261212000005_recent_activity.sql
+-- ============================================================================
+-- Recent team activity feed for the admin Live Dashboard
+-- ----------------------------------------------------------------------------
+-- A single owner-only RPC that merges the team's recent events into one
+-- reverse-chronological list the dashboard can poll and refresh over Realtime:
+--
+--   * deal       - a call a caller marked "interested" (the high-value event an
+--                  owner most wants to be alerted to, e.g. a closed deal)
+--   * call       - any other completed call, with its outcome
+--   * recording  - a call recording became available to listen to
+--   * clock_in   - a caller started a shift
+--   * clock_out  - a caller ended a shift
+--
+-- Each call/deal/recording event carries the matching call recording (if any)
+-- so the dashboard can play it inline. Access is gated by is_strict_owner(),
+-- the same strict check the location and dashboard RPCs use, so a caller can
+-- never read the whole team's activity.
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.get_recent_activity(
+    p_limit INT DEFAULT 60,
+    p_since TIMESTAMPTZ DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+DECLARE
+    v_limit INT := LEAST(GREATEST(COALESCE(p_limit, 60), 1), 200);
+    v_since TIMESTAMPTZ := COALESCE(p_since, now() - INTERVAL '24 hours');
+    v_result JSONB;
+BEGIN
+    IF NOT public.is_strict_owner() THEN
+        RAISE EXCEPTION 'Only owners can view team activity';
+    END IF;
+
+    WITH events AS (
+        -- Completed calls (those with a saved disposition). Interested => deal.
+        SELECT
+            ('call:' || c.id::text)                     AS event_id,
+            d.submitted_at                              AS at,
+            CASE WHEN d.outcome = 'interested'
+                 THEN 'deal' ELSE 'call' END            AS type,
+            c.caller_id                                 AS caller_id,
+            c.id                                        AS call_id,
+            l.name                                      AS lead_name,
+            l.company                                   AS lead_company,
+            l.phone_e164                                AS lead_phone,
+            d.outcome::text                             AS outcome,
+            c.talk_secs                                 AS talk_secs,
+            d.connected                                 AS connected,
+            d.note                                      AS note
+        FROM public.calls c
+        JOIN public.dispositions d ON d.call_id = c.id
+        LEFT JOIN public.leads l ON l.id = c.lead_id
+        WHERE d.submitted_at >= v_since
+
+        UNION ALL
+        -- A dialer recording was uploaded and attached.
+        SELECT
+            ('rec:' || r.id::text),
+            r.created_at,
+            'recording',
+            r.caller_id,
+            r.call_id,
+            l.name, l.company, l.phone_e164,
+            NULL::text,
+            r.duration_seconds,
+            NULL::boolean,
+            NULL::text
+        FROM public.call_recordings r
+        LEFT JOIN public.leads l ON l.id = r.lead_id
+        WHERE r.created_at >= v_since
+
+        UNION ALL
+        -- Shift started.
+        SELECT
+            ('clockin:' || s.id::text),
+            s.started_at,
+            'clock_in',
+            s.caller_id,
+            NULL::uuid,
+            NULL::text, NULL::text, NULL::text,
+            NULL::text,
+            NULL::int,
+            NULL::boolean,
+            NULL::text
+        FROM public.caller_work_sessions s
+        WHERE s.started_at >= v_since
+
+        UNION ALL
+        -- Shift ended.
+        SELECT
+            ('clockout:' || s.id::text),
+            s.ended_at,
+            'clock_out',
+            s.caller_id,
+            NULL::uuid,
+            NULL::text, NULL::text, NULL::text,
+            NULL::text,
+            s.duration_seconds,
+            NULL::boolean,
+            NULL::text
+        FROM public.caller_work_sessions s
+        WHERE s.ended_at IS NOT NULL AND s.ended_at >= v_since
+    ),
+    ranked AS (
+        SELECT
+            e.*,
+            p.full_name   AS caller_name,
+            p.mobile_e164 AS caller_phone
+        FROM events e
+        JOIN public.profiles p ON p.id = e.caller_id
+        ORDER BY e.at DESC
+        LIMIT v_limit
+    )
+    SELECT COALESCE(
+        jsonb_agg(
+            jsonb_build_object(
+                'event_id',     r.event_id,
+                'at',           r.at,
+                'type',         r.type,
+                'caller_id',    r.caller_id,
+                'caller_name',  r.caller_name,
+                'caller_phone', r.caller_phone,
+                'lead_name',    r.lead_name,
+                'lead_company', r.lead_company,
+                'lead_phone',   r.lead_phone,
+                'outcome',      r.outcome,
+                'talk_secs',    r.talk_secs,
+                'connected',    r.connected,
+                'note',         r.note,
+                'call_id',      r.call_id,
+                'recording',    rec.recording
+            )
+            ORDER BY r.at DESC
+        ),
+        '[]'::jsonb
+    )
+    INTO v_result
+    FROM ranked r
+    LEFT JOIN LATERAL (
+        SELECT to_jsonb(cr_row) AS recording
+        FROM (
+            SELECT cr.id, cr.call_id, cr.duration_seconds, cr.mime_type,
+                   cr.size_bytes, cr.match_method, cr.created_at
+            FROM public.call_recordings cr
+            WHERE r.call_id IS NOT NULL AND cr.call_id = r.call_id
+            LIMIT 1
+        ) cr_row
+    ) rec ON TRUE;
+
+    RETURN v_result;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.get_recent_activity(INT, TIMESTAMPTZ) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_recent_activity(INT, TIMESTAMPTZ) TO authenticated, service_role;

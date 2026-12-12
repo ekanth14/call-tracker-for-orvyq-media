@@ -11,6 +11,8 @@ import 'data/repositories/reason_repository.dart';
 import 'data/services/background_sync_service.dart';
 import 'data/services/call_launcher_service.dart';
 import 'data/services/call_log_service.dart';
+import 'data/services/call_recording_service.dart';
+import 'data/services/live_location_service.dart';
 import 'data/services/storage_service.dart';
 import 'ui/router/app_router.dart';
 import 'ui/view_models/auth_view_model.dart';
@@ -60,6 +62,14 @@ Future<void> main() async {
     reasonRepository,
     callLauncherService,
     callLogService,
+    recordingQueue: CallRecordingQueue(
+      uploader: CallRecordingUploader(
+        backend: SupabaseRecordingBackend(supabase),
+      ),
+    ),
+    liveLocation: LiveLocationSharer(
+      uploader: callingRepository.recordLiveLocation,
+    ),
   );
   final statsViewModel = StatsViewModel(callingRepository);
 
@@ -73,15 +83,15 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: callingViewModel),
         ChangeNotifierProvider.value(value: statsViewModel),
       ],
-      child: OrvyqCallerApp(router: appRouter),
+      child: ZionCallerApp(router: appRouter),
     ),
   );
 }
 
-class OrvyqCallerApp extends StatelessWidget {
+class ZionCallerApp extends StatelessWidget {
   final AppRouter router;
 
-  const OrvyqCallerApp({super.key, required this.router});
+  const ZionCallerApp({super.key, required this.router});
 
   @override
   Widget build(BuildContext context) {

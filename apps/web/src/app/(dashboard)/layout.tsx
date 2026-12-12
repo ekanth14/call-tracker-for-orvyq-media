@@ -14,6 +14,7 @@ import {
   ShieldAlert,
   MessageSquare,
   Smartphone,
+  MapPin,
 } from "lucide-react";
 
 export default async function DashboardLayout({
@@ -53,7 +54,7 @@ export default async function DashboardLayout({
           </div>
           <div>
             <div className="font-bold text-white tracking-tight leading-none text-base">
-              Orvyqmedia
+              Zion
             </div>
             <div className="text-[10px] uppercase font-semibold text-indigo-400 tracking-wider mt-1 flex items-center gap-1">
               <ShieldCheck className="h-3 w-3" /> Call Tracker
@@ -69,6 +70,14 @@ export default async function DashboardLayout({
           >
             <LayoutDashboard className="h-4 w-4 text-indigo-400" />
             Overview
+          </Link>
+
+          <Link
+            href="/live"
+            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 transition"
+          >
+            <MapPin className="h-4 w-4 text-orange-400" />
+            Live Dashboard
           </Link>
 
           <Link

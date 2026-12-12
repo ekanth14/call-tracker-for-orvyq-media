@@ -184,7 +184,7 @@ export default function ReportsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `orvyq_reasons_report_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `zion_reasons_report_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
   };
 
@@ -221,7 +221,7 @@ export default function ReportsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `orvyq_caller_performance_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `zion_caller_performance_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
   };
 

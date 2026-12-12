@@ -14,7 +14,8 @@
     "test:rls": "tsx supabase/tests/rls_caller_isolation.test.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "create-owner": "tsx scripts/create-owner.ts",
-    "simulate:pilot": "tsx scripts/simulate-pilot.ts"
+    "simulate:pilot": "tsx scripts/simulate-pilot.ts",
+    "purge:recordings": "tsx scripts/purge-call-recordings.ts"
   },
   "devDependencies": {
     "@supabase/supabase-js": "^2.49.1",

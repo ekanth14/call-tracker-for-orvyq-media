@@ -25,7 +25,7 @@
 | `FakeProvider`, webhooks, reconciliation job | **Skipped for now** |
 | Call state machine (7.1) | Replaced by the simpler device-log lifecycle in section 5 below |
 | Proof = provider record | Proof = call-log entry from the caller's phone |
-| Call recording | Not available |
+| Call recording | The phone's own dialer records; the app uploads that recording for each lead call (see `docs/CALL_RECORDING.md`) |
 | Everything else (roles, leads, dispositions, reasons, flags, dashboard, security, compliance) | Unchanged unless noted below |
 
 ## 3. Architecture
@@ -95,7 +95,7 @@ flowchart LR
 ## 6. Privacy rules (must-have)
 
 - **Filtering happens on the phone.** The app only uploads log entries whose number matches a lead currently assigned to that caller. Personal calls are never uploaded.
-- The app never reads contacts, messages or recordings.
+- The app never reads contacts or messages. It reads only the dialer's recording of each lead call placed through the app, when call recording is switched on.
 - Employees sign a written consent before installing (purpose: verifying work calls on their phone).
 - The consent screen in the app lists exactly what is read and uploaded.
 - Owner and callers can see which entries were uploaded for each call.
@@ -161,7 +161,7 @@ Keep the rules from the main document, but replace the provider-based ones:
 | Phone clock changed to fake times | Server records upload time and flags large skew |
 | Rooted or modified phones | Out of scope for v1; spot-check phones occasionally |
 | Calling a lead from another phone or WhatsApp | Not counted; low call volume shows up in the dashboard |
-| Employee answers and doesn't really talk | Talk-time thresholds only; no recordings in this phase |
+| Employee answers and doesn't really talk | Talk-time thresholds, plus the call recording where the phone records calls |
 | Phone manufacturers killing background sync | Health check screen, setup guide, app-open sync as fallback |
 | Dual-SIM phones | `sim_slot` stored when available |
 

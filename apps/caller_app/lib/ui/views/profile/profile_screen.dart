@@ -154,7 +154,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           Text(
                             _nameController.text.isNotEmpty
                                 ? _nameController.text
-                                : 'Orvyq Employee',
+                                : 'Zion Employee',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,

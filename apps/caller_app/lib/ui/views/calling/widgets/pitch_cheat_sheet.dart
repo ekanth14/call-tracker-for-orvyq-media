@@ -45,7 +45,7 @@ class _PitchCheatSheetState extends State<PitchCheatSheet> {
       title: 'Opening Elevator Pitch',
       category: 'pitch',
       content:
-          "Hi {name}, this is {caller} from Orvyq Media. I'm reaching out because we help growing companies increase qualified sales pipeline by 3x without burning ad spend. Do you have 60 seconds for a quick intro?",
+          "Hi {name}, this is {caller} from Zion. I'm reaching out because we help growing companies increase qualified sales pipeline by 3x without burning ad spend. Do you have 60 seconds for a quick intro?",
     ),
     ScriptItem(
       title: 'Objection: "Not Interested Right Now"',

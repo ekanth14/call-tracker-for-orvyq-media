@@ -1,8 +1,8 @@
-/// Global configuration for the Orvyqmedia Caller Android App
+/// Global configuration for the Zion Call Tracker Android App
 class AppConfig {
   AppConfig._();
 
-  static const String appName = 'Orvyqmedia Caller';
+  static const String appName = 'Zion Call Tracker';
   static const String appVersion = '1.0.0';
 
   // Live Supabase project credentials

@@ -3,8 +3,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:workmanager/workmanager.dart';
 
+import 'call_recording_service.dart';
+
 const String kBackgroundSyncTaskKey = 'com.orvyqmedia.caller_app.sync_task';
 const String _kPendingSyncQueueKey = 'pending_unsubmitted_sync_queue';
+const String _kPendingLocationQueueKey = 'pending_location_checkin_queue';
 
 /// Represents a queued offline call proof awaiting background sync
 class SyncItem {
@@ -154,6 +157,58 @@ class BackgroundSyncService {
     } catch (_) {}
   }
 
+  /// Saves a location check-in (clock_in / call_proof) that could not be
+  /// uploaded, so it is replayed with its original capture time.
+  static Future<void> enqueuePendingLocation(
+      Map<String, dynamic> params) async {
+    final prefs = await SharedPreferences.getInstance();
+    final queue = prefs.getStringList(_kPendingLocationQueueKey) ?? [];
+    queue.add(jsonEncode({
+      'params': params,
+      'queued_at': DateTime.now().toUtc().toIso8601String(),
+    }));
+    await prefs.setStringList(_kPendingLocationQueueKey, queue);
+  }
+
+  /// Replays queued location check-ins. Server-side validation errors and
+  /// entries older than the server's 48h acceptance window are dropped;
+  /// transient (network) errors are kept for the next run.
+  static Future<void> processLocationQueue({
+    required SupabaseClient supabase,
+    required SharedPreferences prefs,
+  }) async {
+    final queue = prefs.getStringList(_kPendingLocationQueueKey) ?? [];
+    if (queue.isEmpty) return;
+
+    final keep = <String>[];
+    for (final raw in queue) {
+      try {
+        final decoded = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        final params = Map<String, dynamic>.from(decoded['params'] as Map);
+        final queuedAt = DateTime.tryParse(decoded['queued_at'] as String? ?? '');
+        if (queuedAt != null &&
+            DateTime.now().toUtc().difference(queuedAt).inHours >= 47) {
+          continue; // too old for the server to accept the original timestamp
+        }
+        try {
+          await supabase.rpc('record_caller_location', params: params);
+        } catch (e) {
+          final err = e.toString().toLowerCase();
+          final permanent = err.contains('not_clocked_in') ||
+              err.contains('invalid') ||
+              err.contains('does not belong') ||
+              err.contains('permission denied') ||
+              err.contains('pgrst202') ||
+              err.contains('does not exist');
+          if (!permanent) keep.add(raw);
+        }
+      } catch (_) {
+        // Corrupt entry: drop it.
+      }
+    }
+    await prefs.setStringList(_kPendingLocationQueueKey, keep);
+  }
+
   /// Processes the local sync queue. Removes successful items.
   /// Categorizes transient network errors as pending retry, and permanent errors
   /// or max retries as 'failed' so they remain visible and are not silently lost.
@@ -162,17 +217,51 @@ class BackgroundSyncService {
     SharedPreferences? testPrefs,
   }) async {
     final prefs = testPrefs ?? await SharedPreferences.getInstance();
+    final result = await _processProofAndLocationQueues(
+      client: client,
+      prefs: prefs,
+    );
+
+    // Call recordings go last: they attach to call proofs that must sync first.
+    // (Needs the native bridge, so it only does work in the foreground app.)
+    if (CallRecordingQueue.hasPending(prefs)) {
+      try {
+        final supabase = client ?? Supabase.instance.client;
+        await CallRecordingQueue(
+          uploader: CallRecordingUploader(
+            backend: SupabaseRecordingBackend(supabase),
+          ),
+          prefs: () async => prefs,
+        ).process();
+      } catch (_) {}
+    }
+    return result;
+  }
+
+  static Future<Map<String, int>> _processProofAndLocationQueues({
+    SupabaseClient? client,
+    required SharedPreferences prefs,
+  }) async {
     final queueJson = prefs.getStringList(_kPendingSyncQueueKey) ?? [];
 
-    if (queueJson.isEmpty) {
+    final hasPendingLocations =
+        (prefs.getStringList(_kPendingLocationQueueKey) ?? []).isNotEmpty;
+
+    if (queueJson.isEmpty && !hasPendingLocations) {
       return {'succeeded': 0, 'pending': 0, 'failed': 0};
     }
 
-    SupabaseClient supabase;
-    if (client != null) {
-      supabase = client;
-    } else {
-      supabase = Supabase.instance.client;
+    final SupabaseClient supabase = client ?? Supabase.instance.client;
+
+    // Location check-ins are best-effort and independent of call proofs.
+    if (hasPendingLocations) {
+      try {
+        await processLocationQueue(supabase: supabase, prefs: prefs);
+      } catch (_) {}
+    }
+
+    if (queueJson.isEmpty) {
+      return {'succeeded': 0, 'pending': 0, 'failed': 0};
     }
 
     final updatedItems = <SyncItem>[];

@@ -68,7 +68,7 @@ export default function LoginPage() {
             <div className="h-10 w-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-600/30">
               <PhoneCall className="h-5 w-5" />
             </div>
-            <span className="text-xl font-bold tracking-tight text-white">Orvyqmedia</span>
+            <span className="text-xl font-bold tracking-tight text-white">Zion</span>
           </div>
           <div className="mt-20">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
@@ -85,7 +85,7 @@ export default function LoginPage() {
         </div>
 
         <div className="flex items-center justify-between text-xs text-slate-500">
-          <div>© 2026 Orvyqmedia. Internal Telecalling Platform.</div>
+          <div>© 2026 Zion. Internal Telecalling Platform.</div>
           <div className="flex items-center gap-1 text-slate-400">
             <Smartphone className="h-3.5 w-3.5 text-indigo-400" /> iOS & Android Ready
           </div>
@@ -101,7 +101,7 @@ export default function LoginPage() {
               <PhoneCall className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-lg font-bold text-white leading-tight">Orvyqmedia</div>
+              <div className="text-lg font-bold text-white leading-tight">Zion</div>
               <div className="text-[11px] text-indigo-400 font-medium flex items-center gap-1">
                 <Smartphone className="h-3 w-3" /> Web & iOS Calling Portal
               </div>
@@ -130,7 +130,7 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@orvyqmedia.com"
+                placeholder="name@zion.example"
                 autoComplete="email"
                 className="w-full px-4 py-3.5 rounded-xl bg-slate-800/80 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-sm"
               />

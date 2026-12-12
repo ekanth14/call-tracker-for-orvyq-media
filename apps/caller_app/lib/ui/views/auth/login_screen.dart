@@ -84,7 +84,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 24),
                 const Text(
-                  'Orvyqmedia Caller',
+                  'Zion Call Tracker',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 24,
@@ -141,7 +141,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   autocorrect: false,
                   decoration: const InputDecoration(
                     labelText: 'Work Email',
-                    hintText: 'caller@orvyqmedia.com',
+                    hintText: 'caller@zion.example',
                     prefixIcon: Icon(Icons.email_outlined, size: 20),
                   ),
                 ),

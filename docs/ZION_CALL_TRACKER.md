@@ -1,11 +1,11 @@
-# Orvyq Media Cold-Calling Tracker & Sales Operations Platform
+# Zion Cold-Calling Tracker & Sales Operations Platform
 ## Technical Architecture & Engineering Verification Report
 
 ---
 
 ## 1. Executive Summary & System Overview
 
-The **Orvyq Media Cold-Calling Tracker** is a telesales execution and monitoring system engineered to streamline outbound sales campaigns, prevent self-reported calling fraud, protect employee personal privacy on personal SIM devices, and track daily operational productivity.
+The **Zion Cold-Calling Tracker** is a telesales execution and monitoring system engineered to streamline outbound sales campaigns, prevent self-reported calling fraud, protect employee personal privacy on personal SIM devices, and track daily operational productivity.
 
 ### Primary Architectural Objectives & Current Status:
 - **Verified Outbound Calling:** Replaces unverifiable caller claims by querying native Android call logs against assigned leads within a bounded dial attempt window. Evaluates duration against a strict 10-second connected threshold. Manual entries without log matches are recorded explicitly as `unverified/manual`.
@@ -16,7 +16,7 @@ The **Orvyq Media Cold-Calling Tracker** is a telesales execution and monitoring
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                                 ORVYQ MEDIA ECOSYSTEM                                  │
+│                                 ZION ECOSYSTEM                                            │
 ├──────────────────────────────┬─────────────────────────────┬───────────────────────────┤
 │    OWNER WEB DASHBOARD       │      SUPABASE BACKEND       │    ANDROID CALLER APP     │
 │   (Next.js 15 App Router)    │  (PostgreSQL 15 + Realtime) │     (Flutter 3.47 SDK)    │
@@ -89,6 +89,10 @@ Built on **Next.js 15 (App Router)** with **React 19**, **TypeScript**, and **Ta
 - **Call Verification Desk ([`calls/page.tsx`](file:///c:/Users/Ekanth%27s%20laptop/Desktop/my%20projects/call%20tracker%20for%20orvyq%20media/apps/web/src/app/%28dashboard%29/calls/page.tsx)):** Displays explicit verification source badges (`Hardware Verified (SIM Log)` vs `Unverified / Manual`). The duration metric is labeled accurately as "Duration Threshold Met (≥10s)" rather than falsely asserting customer interest or human verification.
 - **Discrepancy Audit Desk ([`flags/page.tsx`](file:///c:/Users/Ekanth%27s%20laptop/Desktop/my%20projects/call%20tracker%20for%20orvyq%20media/apps/web/src/app/%28dashboard%29/flags/page.tsx)):** Surfaces `MANUAL_UNVERIFIED_ENTRY` flags whenever a call dialog is submitted with manual duration, and `DURATION_OUTCOME_CONFLICT` if duration is under 10 seconds.
 - **Team Announcements & Admin Chat Moderation ([`chat/page.tsx`](file:///c:/Users/Ekanth%27s%20laptop/Desktop/my%20projects/call%20tracker%20for%20orvyq%20media/apps/web/src/app/%28dashboard%29/chat/page.tsx)):** Broadcasts real-time company updates with pinned styling. Owners/admins can edit and delete any chat message, while employees are strictly forbidden from modifying or deleting messages.
+- **Live Dashboard ([`live/page.tsx`](file:///c:/Users/Ekanth%27s%20laptop/Desktop/my%20projects/call%20tracker%20for%20orvyq%20media/apps/web/src/app/%28dashboard%29/live/page.tsx)):** A single owner-only view of the team in real time, refreshed over Supabase Realtime (with a 15s auto-refresh fallback):
+  - **Live map & roster:** each on-duty caller's live position (streamed continuously by the Android app while clocked in), colour-coded by status (on a call / on duty / off duty), with fake-GPS readings ringed in red. The roster can be searched and filtered by *On duty*, *Off duty*, or *Needs attention* (fake GPS, missing/stale position, or open audit flags). Backed by the owner-only `get_live_team_overview` RPC.
+  - **Caller profile:** selecting a caller opens a full profile — contact details, shift/quota progress, current call, last location (with a Google Maps link), today's numbers, recent calls, follow-ups, assigned leads, audit flags, devices, and a 7-day history. Backed by `get_caller_live_details`.
+  - **Real-time activity feed & deal alerts ([`ActivityFeed.tsx`](file:///c:/Users/Ekanth%27s%20laptop/Desktop/my%20projects/call%20tracker%20for%20orvyq%20media/apps/web/src/components/live/ActivityFeed.tsx)):** a reverse-chronological stream of the last 24 hours — **deals (calls marked _interested_)**, ordinary calls with their outcome, newly available recordings, and shift clock-in/out. Deals are highlighted and counted in a badge so an owner notices a closed deal the moment it happens. A data-type filter (All / Deals / Calls / Recordings / Shifts) narrows the feed, and any call with a recording can be played inline. Backed by the owner-only `get_recent_activity` RPC (strict-owner gated, so callers can never read the whole team's activity).
 
 ### 3.2 Mobile Caller Application (`apps/caller_app`)
 Built with **Flutter 3.47** and **Dart 3.13**, compiled for Android API 24+.
@@ -96,6 +100,7 @@ Built with **Flutter 3.47** and **Dart 3.13**, compiled for Android API 24+.
   - **Work Login ("Clock In"):** Initiates an active shift session in PostgreSQL. Live timer increments daily work quota. Enables hardware SIM call log reading and outbound calling capability.
   - **Work Logout ("Clock Out"):** Concludes work shift. Strictly disables all call log querying, telephony access, and tracking activity. Zero call logs are queried, accessed, or recorded when clocked out.
   - **Off-Duty Privacy Protection:** If a caller attempts to dial a lead while off duty, the app displays a prominent confirmation dialog: "Start Shift to Call Lead" explaining the privacy guarantee and offering `[Clock In & Call]`. Database RPC `start_dial_attempt` enforces this server-side, raising a `NOT_CLOCKED_IN` exception if an off-duty caller attempts to initiate a call.
+  - **On-Duty Live Location Sharing ([`live_location_service.dart`](file:///c:/Users/Ekanth%27s%20laptop/Desktop/my%20projects/call%20tracker%20for%20orvyq%20media/apps/caller_app/lib/data/services/live_location_service.dart)):** While clocked in, the app streams the caller's GPS position (geolocator foreground service, persistent notification, ~25s throttle, best-effort) to the owner Live Dashboard as `'live'` location points, in addition to the one-shot clock-in and per-call-proof check-ins. Streaming starts at clock-in and stops at clock-out — there is no off-duty or silent background tracking. Callers re-accept the updated consent (v4) that describes continuous on-duty sharing.
 - **Call-Log Service ([`call_log_service.dart`](file:///c:/Users/Ekanth%27s%20laptop/Desktop/my%20projects/call%20tracker%20for%20orvyq%20media/apps/caller_app/lib/data/services/call_log_service.dart)):**
   - **Strict Work Period Guard:** `matchOutgoingCallForLead` accepts `isClockedIn`. If `isClockedIn == false`, call log access is completely bypassed and returns `null` immediately without touching native telephony logs (`CallLog.query`).
   - **Screen Lifecycle & Retry Guard:** `CallingActiveScreen` and `PostCallDialogScreen` check `isClockedIn` before initiating any detection or retry, guaranteeing that off-duty employees' personal calls are never read or inspected.
@@ -140,10 +145,10 @@ The production database schema uses:
 Google Play Developer Program Policy strictly restricts the use of the `READ_CALL_LOG` and `WRITE_CALL_LOG` permission groups:
 - **Core Requirement:** An application requesting `READ_CALL_LOG` must have a core functionality that depends on call log access and can only be approved if the application is registered as the device's **Default Phone/Dialer Handler** or **Default Assistant**.
 - **Enterprise / B2B Exception Policy:** Google Play does not permit general corporate employee tracking apps on personal devices to use `READ_CALL_LOG` unless operating under an approved enterprise Work Profile (Android Enterprise MDM) with strict managed configurations.
-- **Approval Risk Assessment:** Submitting the Orvyq Media Caller application to the public Google Play Store carries an **extremely high probability of rejection** under the Permissions & User Data Policy.
+- **Approval Risk Assessment:** Submitting the Zion Caller application to the public Google Play Store carries an **extremely high probability of rejection** under the Permissions & User Data Policy.
 
 ### 5.2 Authorized Distribution Model: Direct Enterprise APK / Sideloading
-To ensure uninterrupted operational capability, Orvyq Media utilizes **Direct Enterprise APK Sideloading**:
+To ensure uninterrupted operational capability, Zion utilizes **Direct Enterprise APK Sideloading**:
 1. Distribution is managed directly via an internal secure portal or Mobile Device Management (MDM).
 2. The compiled release APK (`app-release.apk`, 58.7 MB) is installed directly on authorized employee devices.
 3. This bypasses Google Play Store review restrictions while maintaining strict Section 6 cryptographic and privacy guarantees in software.
@@ -291,7 +296,7 @@ To support **Apple iOS (iPhone & iPad)** users without requiring manual IPA side
   1. Open Safari on iPhone and navigate to `https://web-iota-one-57.vercel.app`.
   2. Log in with employee credentials (or owner account). Callers are automatically routed to `/caller`.
   3. Tap the **Share** button in Safari (box with upward arrow) and select **"Add to Home Screen"**.
-  4. The app installs as a standalone icon (`Orvyq Caller`) that launches full-screen without Safari browser bars, utilizing native iOS safe-area insets.
+  4. The app installs as a standalone icon (`Zion Call Tracker`) that launches full-screen without Safari browser bars, utilizing native iOS safe-area insets.
 
 ### 10.2 Core iOS Capabilities
 1. **Shift Guard & Privacy Boundary:**

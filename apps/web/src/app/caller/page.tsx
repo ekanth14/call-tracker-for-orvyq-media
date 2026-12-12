@@ -384,7 +384,8 @@ export default function CallerAppPage() {
           sender_id,
           content,
           created_at,
-          sender:profiles!team_messages_sender_id_fkey(full_name, role)
+          sender_name,
+          sender_role
         `)
         .order("created_at", { ascending: true })
         .limit(100);
@@ -395,8 +396,10 @@ export default function CallerAppPage() {
           sender_id: m.sender_id,
           content: m.content,
           created_at: m.created_at,
-          sender_name: m.sender?.full_name || "Team Member",
-          sender_role: m.sender?.role || "caller",
+          // sender_name / sender_role are stamped from the sender's profile by the
+          // trg_team_messages_sanitize trigger, so they cannot be spoofed.
+          sender_name: m.sender_name || "Team Member",
+          sender_role: m.sender_role || "caller",
         }));
         setMessages(formatted);
       }
@@ -413,20 +416,13 @@ export default function CallerAppPage() {
         async (payload) => {
           if (payload.eventType === "INSERT") {
             const newRow = payload.new as any;
-            // Fetch sender profile info
-            const { data: senderProf } = await supabase
-              .from("profiles")
-              .select("full_name, role")
-              .eq("id", newRow.sender_id)
-              .single();
-
             const newMsg: TeamMessage = {
               id: newRow.id,
               sender_id: newRow.sender_id,
               content: newRow.content,
               created_at: newRow.created_at,
-              sender_name: senderProf?.full_name || "Team Member",
-              sender_role: senderProf?.role || "caller",
+              sender_name: newRow.sender_name || "Team Member",
+              sender_role: newRow.sender_role || "caller",
             };
 
             setMessages((prev) => {

@@ -1873,15 +1873,23 @@ ALTER TABLE public.team_messages ENABLE ROW LEVEL SECURITY;
 -- Enhanced is_owner() recognizing service_role and owner profile
 -- ============================================================================
 
+-- SECURITY FIX (20261212000000_fix_is_owner.sql): the original definition here
+-- tested `current_user IN ('postgres', ...)`, which is always true inside a
+-- SECURITY DEFINER function, so every signed-in user passed is_owner(). This is
+-- the corrected definition; see that migration for details.
 CREATE OR REPLACE FUNCTION public.is_owner()
 RETURNS BOOLEAN AS $$
     SELECT (
-        -- Service role or superuser execution (Next.js server with SERVICE_ROLE_KEY or pg admin)
+        -- 1. Service-role API requests
         COALESCE(auth.role(), '') = 'service_role'
-        OR current_user IN ('postgres', 'service_role', 'supabase_admin')
-        OR COALESCE(current_setting('request.jwt.claim.role', true), '') = 'service_role'
-        -- Authenticated owner user
-        OR COALESCE((public.get_current_user_role() = 'owner'), false)
+        -- 2. Direct administrator database sessions (no API JWT at all)
+        OR (
+            COALESCE(current_setting('request.jwt.claims', true), '') = ''
+            AND COALESCE(current_setting('request.jwt.claim.role', true), '') = ''
+            AND session_user IN ('postgres', 'supabase_admin')
+        )
+        -- 3. Signed-in owner
+        OR COALESCE(public.get_current_user_role() = 'owner', false)
     );
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, auth, pg_temp;
 

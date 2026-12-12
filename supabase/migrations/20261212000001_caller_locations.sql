@@ -11,11 +11,12 @@
 
 -- ============================================================================
 -- 0. Strict owner check
---    NOTE: is_owner() cannot be used to protect location data. Its latest
---    definition (20261020000001) contains `current_user IN ('postgres', ...)`, but
---    inside a SECURITY DEFINER function current_user is always the function owner
---    (postgres), so it returns TRUE for every authenticated user. This helper only
---    trusts the service role or a profile whose role is really 'owner'.
+--    Trusts only the service role or a profile whose role is really 'owner'.
+--    Location data deliberately does not rely on is_owner(): before
+--    20261212000000_fix_is_owner.sql, is_owner() returned TRUE for every
+--    signed-in user (`current_user` inside SECURITY DEFINER is always the
+--    function owner). Keeping a separate check means location data stays
+--    owner-only even on a database where that fix has not been applied yet.
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION public.is_strict_owner()

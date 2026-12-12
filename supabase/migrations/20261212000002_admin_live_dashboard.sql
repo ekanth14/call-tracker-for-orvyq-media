@@ -5,7 +5,8 @@
 --   2. get_caller_live_details(caller)   everything about one caller as JSON
 --
 -- Both use public.is_strict_owner() (see 20261212000001_caller_locations.sql),
--- NOT public.is_owner(), which currently returns TRUE for every signed-in user.
+-- rather than public.is_owner(), so they stay owner-only even on a database
+-- that has not yet applied 20261212000000_fix_is_owner.sql.
 -- They only read data the platform already collects; nothing new is captured.
 
 -- ============================================================================

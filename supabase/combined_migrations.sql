@@ -2253,11 +2253,12 @@ GRANT EXECUTE ON FUNCTION public.admin_update_lead TO authenticated, service_rol
 
 -- ============================================================================
 -- 0. Strict owner check
---    NOTE: is_owner() cannot be used to protect location data. Its latest
---    definition (20261020000001) contains `current_user IN ('postgres', ...)`, but
---    inside a SECURITY DEFINER function current_user is always the function owner
---    (postgres), so it returns TRUE for every authenticated user. This helper only
---    trusts the service role or a profile whose role is really 'owner'.
+--    Trusts only the service role or a profile whose role is really 'owner'.
+--    Location data deliberately does not rely on is_owner(): before
+--    20261212000000_fix_is_owner.sql, is_owner() returned TRUE for every
+--    signed-in user (`current_user` inside SECURITY DEFINER is always the
+--    function owner). Keeping a separate check means location data stays
+--    owner-only even on a database where that fix has not been applied yet.
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION public.is_strict_owner()
@@ -2545,7 +2546,8 @@ GRANT EXECUTE ON FUNCTION public.purge_old_caller_locations(INT) TO service_role
 --   2. get_caller_live_details(caller)   everything about one caller as JSON
 --
 -- Both use public.is_strict_owner() (see 20261212000001_caller_locations.sql),
--- NOT public.is_owner(), which currently returns TRUE for every signed-in user.
+-- rather than public.is_owner(), so they stay owner-only even on a database
+-- that has not yet applied 20261212000000_fix_is_owner.sql.
 -- They only read data the platform already collects; nothing new is captured.
 
 -- ============================================================================

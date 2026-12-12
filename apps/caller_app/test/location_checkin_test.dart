@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:caller_app/data/repositories/reason_repository.dart';
 import 'package:caller_app/data/services/background_sync_service.dart';
 import 'package:caller_app/data/services/call_launcher_service.dart';
 import 'package:caller_app/data/services/call_log_service.dart';
+import 'package:caller_app/data/services/live_location_service.dart';
 import 'package:caller_app/data/services/location_service.dart';
 import 'package:caller_app/data/services/storage_service.dart';
 import 'package:caller_app/ui/view_models/calling_view_model.dart';
@@ -40,9 +42,17 @@ class RecordingCallingRepository extends CallingRepository {
       {'success': true, 'session_id': 'session-1'};
 
   @override
+  Future<Map<String, dynamic>> clockOut({String? sessionId}) async =>
+      {'success': true};
+
+  /// Lets a test flip what the authoritative status refresh reports (e.g. so a
+  /// clock-out re-fetch agrees the caller is off duty).
+  bool statusClockedIn = true;
+
+  @override
   Future<Map<String, dynamic>> getCallerWorkStatus() async => {
-        'is_clocked_in': true,
-        'current_session_id': 'session-1',
+        'is_clocked_in': statusClockedIn,
+        'current_session_id': statusClockedIn ? 'session-1' : null,
         'active_seconds_today': 0,
         'quota_target_seconds': 7200,
         'quota_met': false,
@@ -75,6 +85,16 @@ class RecordingCallingRepository extends CallingRepository {
     if (submitFails) throw Exception('SocketException: offline');
     return {'success': true};
   }
+}
+
+/// A live-location source the test can drive, so the sharer never touches a
+/// real GPS radio or foreground service.
+class _FakeLiveSource implements PositionSource {
+  final StreamController<LocationFix> controller =
+      StreamController<LocationFix>.broadcast();
+
+  @override
+  Stream<LocationFix> positions() => controller.stream;
 }
 
 class _Leads extends LeadRepository {
@@ -218,6 +238,61 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final result = await BackgroundSyncService.processSyncQueue(testPrefs: prefs);
       expect(result, {'succeeded': 0, 'pending': 0, 'failed': 0});
+    });
+  });
+
+  group('On-duty live-location sharing (view model lifecycle)', () {
+    late RecordingCallingRepository repo;
+    late _FakeLiveSource source;
+    late LiveLocationSharer sharer;
+    late CallingViewModel vm;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({'device_local_id': 'test-device-uuid'});
+      final prefs = await SharedPreferences.getInstance();
+      repo = RecordingCallingRepository(StorageService(prefs));
+      source = _FakeLiveSource();
+      sharer = LiveLocationSharer(
+        source: source,
+        minUploadInterval: Duration.zero,
+        uploader: (_) async => true,
+      );
+      vm = CallingViewModel(
+        repo,
+        _Leads(),
+        _Reasons(),
+        _Launcher(),
+        CallLogService(),
+        liveLocation: sharer,
+      );
+    });
+
+    test('clock-in starts sharing and clock-out stops it', () async {
+      expect(sharer.isRunning, false);
+
+      expect(await vm.clockIn(), true);
+      await Future<void>.delayed(Duration.zero);
+      expect(sharer.isRunning, true); // streaming for the shift
+
+      repo.statusClockedIn = false; // server agrees the shift ended
+      expect(await vm.clockOut(), true);
+      await Future<void>.delayed(Duration.zero);
+      expect(sharer.isRunning, false); // no off-duty tracking
+    });
+
+    test('a fresh work-status refresh starts sharing when already clocked in',
+        () async {
+      repo.statusClockedIn = true;
+      await vm.fetchWorkStatus(); // e.g. app relaunched mid-shift
+      await Future<void>.delayed(Duration.zero);
+      expect(sharer.isRunning, true);
+    });
+
+    test('work-status refresh does not start sharing while off duty', () async {
+      repo.statusClockedIn = false;
+      await vm.fetchWorkStatus();
+      await Future<void>.delayed(Duration.zero);
+      expect(sharer.isRunning, false);
     });
   });
 }

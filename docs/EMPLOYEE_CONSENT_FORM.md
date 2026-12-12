@@ -35,13 +35,12 @@ Zion explicitly warrants and agrees to the following technical and operational p
      3. Duration of the call in seconds (evaluated against the ≥10-second connected threshold).
      4. SIM slot identifier (if reported by the Android OS).
      5. Verification evidence source (`device_log` vs `manual`).
-5. **On-Duty Location Check-ins:**
-   - The application records the device's GPS location at exactly two moments, and only while the employee is clocked in:
-     1. When the employee clocks in (starts a work shift).
-     2. When the employee submits the post-call dialog for a call to an assigned lead.
-   - Each check-in stores latitude, longitude, location accuracy, whether the device reported a mock/fake location provider, and a timestamp. It is visible to Zion owners/managers in the admin portal, where the most recent check-in per employee is shown on a live map.
-   - **There is no continuous, background, or off-duty location tracking.** The app requests foreground location permission only; it cannot read location while closed or while the employee is off duty.
-   - Location permission can be refused or revoked in the phone's settings. If it is, the shift and calls still work; the check-in is simply not recorded and the employee is told so.
+5. **On-Duty Live Location Sharing:**
+   - While the employee is clocked in, the application shares the device's GPS location **continuously** with Zion owners/managers, who can see the team's live positions on a map in the admin portal. It also records a location point when the employee clocks in and when they submit the post-call dialog for a call to an assigned lead.
+   - Each point stores latitude, longitude, location accuracy, whether the device reported a mock/fake location provider, and a timestamp.
+   - **Sharing happens only during a work shift.** It starts at clock-in and **stops the moment the employee clocks out.** Nothing is collected while the employee is off duty.
+   - While location is being shared, Android displays a **persistent notification** on the device so the employee can always see that sharing is active. The continuous sharing runs in a foreground service; it does not track the employee silently.
+   - Location permission (including "Allow all the time", which Android requires for sharing to continue when the app is in the background during a shift) can be refused or revoked in the phone's settings. If it is, the shift and calls still work; location is simply not shared and the employee is told so.
 
 ---
 
@@ -64,7 +63,7 @@ By signing below, I acknowledge that:
 1. I have read and understood the terms of this Device Usage & Privacy Agreement.
 2. I consent to the installation of the Zion Call Tracker application on my Android device.
 3. I understand that only work calls placed to assigned leads will be verified, and my personal calls remain completely private.
-4. I consent to my device location being recorded and visible to Zion managers when I clock in and when I submit a call, during work shifts only, and I understand it is not tracked at any other time.
+4. I consent to my live device location being shared continuously with and visible to Zion managers while I am clocked in, with a notification shown on my phone the whole time, and I understand that sharing starts when I clock in, stops when I clock out, and does not happen at any other time.
 5. I consent to my phone's own recordings of calls to assigned leads made through the application being uploaded and listened to by Zion owners while call recording is switched on, and I will tell each customer at the start of the call that it is recorded.
 
 ---

@@ -54,6 +54,29 @@ class CallingRepository {
     }
   }
 
+  /// Uploads a single on-duty live-location ping (kind 'live').
+  ///
+  /// Best-effort: returns false and never throws on failure, and never queues
+  /// for later replay — a stale live point delivered minutes after the fact
+  /// would misrepresent where the caller is now. The server also throttles
+  /// live rows, so a slightly chatty client is harmless.
+  Future<bool> recordLiveLocation(LocationFix fix) async {
+    try {
+      await _supabase.rpc('record_caller_location', params: <String, dynamic>{
+        'p_kind': 'live',
+        'p_latitude': fix.latitude,
+        'p_longitude': fix.longitude,
+        'p_accuracy_m': fix.accuracyM,
+        'p_dial_attempt_id': null,
+        'p_captured_at': fix.capturedAt.toIso8601String(),
+        'p_is_mocked': fix.isMocked,
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Checks if the current caller has an open dial attempt with no submitted dialog.
   /// Enforces client-side Call Lock (§5 & §8).
   Future<DialAttemptModel?> checkActiveCallLock() async {

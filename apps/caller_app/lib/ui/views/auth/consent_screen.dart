@@ -132,8 +132,8 @@ class _ConsentScreenState extends State<ConsentScreen> {
                     const SizedBox(height: 10),
                     _buildRuleRow(
                       Icons.location_on_outlined,
-                      'On-Duty Location Check-ins Only',
-                      'Your location is shared with Zion managers only while you are clocked in: once when you start your shift and once when you submit each call. There is no continuous or background tracking, and nothing is collected while you are off duty.',
+                      'On-Duty Location Sharing',
+                      'While you are clocked in, your live location is shared with Zion managers so they can see where the team is during a shift. A permanent notification stays on your phone the whole time location is being shared. Sharing starts when you clock in and STOPS the moment you clock out — nothing is collected while you are off duty, and the app cannot track you in the background outside a shift.',
                     ),
                   ],
                 ),
@@ -199,7 +199,7 @@ class _ConsentScreenState extends State<ConsentScreen> {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 title: const Text(
-                  'I consent to my device location being recorded and visible to Zion managers when I clock in and when I submit a call, during work shifts only.',
+                  'I consent to my live device location being shared with and visible to Zion managers continuously while I am clocked in, with a notification shown the whole time, and I understand sharing stops when I clock out.',
                   style: TextStyle(fontSize: 13, color: AppTheme.textMain),
                 ),
               ),

@@ -12,6 +12,7 @@ import '../../data/services/background_sync_service.dart';
 import '../../data/services/call_launcher_service.dart';
 import '../../data/services/call_log_service.dart';
 import '../../data/services/call_recording_service.dart';
+import '../../data/services/live_location_service.dart';
 import '../../data/services/location_service.dart';
 
 enum PostCallOutcome {
@@ -36,6 +37,10 @@ class CallingViewModel extends ChangeNotifier {
   /// e.g. in tests or on platforms without the native bridge).
   final CallRecordingQueue? _recordingQueue;
 
+  /// Streams on-duty location while clocked in (null = feature off, e.g. in
+  /// tests or on platforms without a location foreground service).
+  final LiveLocationSharer? _liveLocation;
+
   CallingViewModel(
     this._callingRepository,
     this._leadRepository,
@@ -43,7 +48,9 @@ class CallingViewModel extends ChangeNotifier {
     this._callLauncherService,
     this._callLogService, {
     CallRecordingQueue? recordingQueue,
-  }) : _recordingQueue = recordingQueue;
+    LiveLocationSharer? liveLocation,
+  })  : _recordingQueue = recordingQueue,
+        _liveLocation = liveLocation;
 
   /// Pause before looking for a just-finished call's recording, so the dialer
   /// can finish saving the file.
@@ -158,7 +165,20 @@ class CallingViewModel extends ChangeNotifier {
     _isDisposed = true;
     _liveWorkTicker?.cancel();
     _recordingRetryTimer?.cancel();
+    unawaited(_liveLocation?.stop());
     super.dispose();
+  }
+
+  /// Starts/stops on-duty live-location streaming to match the clocked-in
+  /// state. Idempotent; safe to call on every status refresh.
+  void _syncLiveLocation() {
+    final sharer = _liveLocation;
+    if (sharer == null) return;
+    if (_isClockedIn) {
+      if (!sharer.isRunning) sharer.start();
+    } else {
+      if (sharer.isRunning) unawaited(sharer.stop());
+    }
   }
 
   /// Fire-and-forget on-duty location check-in ('clock_in' or 'call_proof').
@@ -294,6 +314,7 @@ class CallingViewModel extends ChangeNotifier {
       } else {
         _liveWorkTicker?.cancel();
       }
+      _syncLiveLocation();
     } catch (_) {
       // Keep previous state if network error
     } finally {
@@ -325,6 +346,9 @@ class CallingViewModel extends ChangeNotifier {
       // call-recording access once the location prompt is out of the way.
       final locationDone = _captureLocationInBackground('clock_in');
       unawaited(_setUpRecordingAfterClockIn(locationDone));
+
+      // Begin continuous on-duty location sharing for the shift.
+      _syncLiveLocation();
 
       // Refresh background stats without wiping out active clocked-in state
       try {
@@ -359,6 +383,8 @@ class CallingViewModel extends ChangeNotifier {
       _isClockedIn = false;
       _currentSessionId = null;
       _liveWorkTicker?.cancel();
+      // Stop on-duty location sharing immediately — no off-duty tracking.
+      _syncLiveLocation();
       notifyListeners();
 
       // Refresh background stats

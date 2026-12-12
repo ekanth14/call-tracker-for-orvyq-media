@@ -3,7 +3,11 @@
 // Location is captured one time at clock-in and one time when a call proof is
 // submitted. There is no watchPosition / continuous tracking.
 
-export type LocationKind = "clock_in" | "call_proof";
+// clock_in / call_proof: one-shot points captured by the caller apps.
+// live: continuous on-duty points streamed by the Android app's foreground
+// service while clocked in. The browser/iOS PWA caller only sends the two
+// one-shot kinds; it never streams live.
+export type LocationKind = "clock_in" | "call_proof" | "live";
 
 export interface LocationFix {
   latitude: number;
@@ -128,4 +132,5 @@ export function timeAgo(iso: string, now = Date.now()): string {
 export const KIND_LABEL: Record<LocationKind, string> = {
   clock_in: "Clock-in",
   call_proof: "Call proof",
+  live: "Live",
 };

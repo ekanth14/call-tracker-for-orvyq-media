@@ -1,13 +1,58 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/dial_attempt_model.dart';
 import '../models/stats_model.dart';
+import '../services/background_sync_service.dart';
+import '../services/location_service.dart';
 import '../services/storage_service.dart';
 
 class CallingRepository {
   final SupabaseClient _supabase;
   final StorageService _storageService;
 
-  CallingRepository(this._supabase, this._storageService);
+  final LocationService _locationService;
+
+  CallingRepository(
+    this._supabase,
+    this._storageService, {
+    LocationService? locationService,
+  }) : _locationService = locationService ?? LocationService();
+
+  /// Captures one GPS fix and uploads it as an on-duty check-in.
+  ///
+  /// [kind] is 'clock_in' or 'call_proof' (which requires [dialAttemptId]).
+  /// Best-effort: never throws and never blocks the calling workflow. If the
+  /// upload fails (e.g. offline) the fix is queued and replayed by background
+  /// sync. Returns the failure reason when no fix could be captured, so the UI
+  /// can tell the caller why their location was not recorded.
+  Future<LocationFailure?> recordLocationCheckIn({
+    required String kind,
+    String? dialAttemptId,
+  }) async {
+    try {
+      final result = await _locationService.getCurrentFix();
+      final fix = result.fix;
+      if (fix == null) return result.failure;
+
+      final params = <String, dynamic>{
+        'p_kind': kind,
+        'p_latitude': fix.latitude,
+        'p_longitude': fix.longitude,
+        'p_accuracy_m': fix.accuracyM,
+        'p_dial_attempt_id': dialAttemptId,
+        'p_captured_at': fix.capturedAt.toIso8601String(),
+        'p_is_mocked': fix.isMocked,
+      };
+
+      try {
+        await _supabase.rpc('record_caller_location', params: params);
+      } catch (_) {
+        await BackgroundSyncService.enqueuePendingLocation(params);
+      }
+      return null;
+    } catch (_) {
+      return LocationFailure.unavailable;
+    }
+  }
 
   /// Checks if the current caller has an open dial attempt with no submitted dialog.
   /// Enforces client-side Call Lock (§5 & §8).

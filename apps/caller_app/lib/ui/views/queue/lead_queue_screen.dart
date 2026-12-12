@@ -104,7 +104,7 @@ class _LeadQueueScreenState extends State<LeadQueueScreen> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Privacy Guarantee: Call tracking is active ONLY during work periods for assigned leads. Personal calls while off duty are never monitored or tracked.',
+                        'Privacy Guarantee: Call tracking and location check-ins happen ONLY during work periods. Your location is recorded once when you clock in and once when you submit each call — never continuously, and never while off duty.',
                         style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                       ),
                     ),
@@ -423,13 +423,34 @@ class _LeadQueueScreenState extends State<LeadQueueScreen> {
                 const SizedBox(height: 2),
                 Text(
                   isClockedIn
-                      ? 'Call tracking active for leads • Personal calls excluded'
+                      ? 'Call tracking active for leads • Location shared at check-ins • Personal calls excluded'
                       : 'Call tracking paused • Personal calls strictly private',
                   style: TextStyle(
                     fontSize: 11,
                     color: isClockedIn ? const Color(0xFF047857) : const Color(0xFFB45309),
                   ),
                 ),
+                if (isClockedIn && callingVm.locationIssueMessage != null) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.location_off_outlined,
+                          size: 13, color: Color(0xFFB45309)),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          callingVm.locationIssueMessage!,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFB45309),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

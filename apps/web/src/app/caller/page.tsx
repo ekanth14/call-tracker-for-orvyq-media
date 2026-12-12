@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { recordLocationCheckIn } from "@/lib/location";
 import { normalizePhoneE164 } from "@/lib/phone";
 import {
   PhoneCall,
@@ -515,6 +516,11 @@ export default function CallerAppPage() {
         setSessionStartTime(new Date());
         showToast("🟢 Shift started! You are now ON DUTY.");
         if (profile) fetchWorkAndQuota(profile.id);
+
+        // On-duty location check-in (one-shot, best-effort; never blocks the shift)
+        recordLocationCheckIn(supabase, "clock_in").then((warning) => {
+          if (warning) showToast("📍 " + warning);
+        });
       }
     } catch (err: any) {
       showToast("Clock-in failed: " + err.message);
@@ -653,6 +659,12 @@ export default function CallerAppPage() {
         p_follow_up_type: followUpDate ? "callback" : null,
         p_evidence_source: "manual_verification",
       };
+
+      // On-duty location check-in for this call proof (one-shot, best-effort).
+      // Runs alongside the upload; the dial attempt already exists server-side.
+      recordLocationCheckIn(supabase, "call_proof", postCallAttemptId).then((warning) => {
+        if (warning) showToast("📍 " + warning);
+      });
 
       let { data, error } = await supabase.rpc("submit_call_dialog", params);
 
@@ -1311,7 +1323,7 @@ export default function CallerAppPage() {
                 Employee Privacy & Tracking Policy
               </div>
               <p className="leading-relaxed text-[11px]">
-                To ensure worker privacy, Orvyqmedia only tracks call attempts, talk duration, and dispositions while you are actively clocked in. Personal calls placed while off duty are never recorded or inspected.
+                To ensure worker privacy, Orvyqmedia only tracks call attempts, talk duration, and dispositions while you are actively clocked in. Personal calls placed while off duty are never recorded or inspected. Your location is shared with managers once when you clock in and once when you submit each call — never continuously and never while off duty. Your browser will ask for location permission.
               </p>
             </div>
 

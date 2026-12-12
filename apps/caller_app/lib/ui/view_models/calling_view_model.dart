@@ -11,6 +11,7 @@ import '../../data/repositories/reason_repository.dart';
 import '../../data/services/background_sync_service.dart';
 import '../../data/services/call_launcher_service.dart';
 import '../../data/services/call_log_service.dart';
+import '../../data/services/location_service.dart';
 
 enum PostCallOutcome {
   interested,
@@ -52,6 +53,10 @@ class CallingViewModel extends ChangeNotifier {
   bool _isWorkStatusLoading = false;
   Timer? _liveWorkTicker;
 
+  // Last location check-in problem (permission denied, GPS off, no fix), if any
+  LocationFailure? _locationFailure;
+  bool _isDisposed = false;
+
   // Call-Log Detection State (§5.3 & §6)
   DeviceCallLogModel? _matchedCallLog;
   bool _isDetectingCallLog = false;
@@ -83,6 +88,17 @@ class CallingViewModel extends ChangeNotifier {
   bool get isQuotaMet => _activeWorkSeconds >= _quotaTargetSeconds;
   bool get isWorkStatusLoading => _isWorkStatusLoading;
 
+  /// Why the most recent location check-in could not be recorded (null if OK).
+  String? get locationIssueMessage => switch (_locationFailure) {
+        LocationFailure.serviceDisabled =>
+          'Location is off. Turn it on so your check-ins can be recorded.',
+        LocationFailure.permissionDenied =>
+          'Location permission denied. Check-in location was not recorded.',
+        LocationFailure.unavailable =>
+          'No GPS fix. Check-in location was not recorded.',
+        null => null,
+      };
+
   DeviceCallLogModel? get matchedCallLog => _matchedCallLog;
   bool get isDetectingCallLog => _isDetectingCallLog;
   bool get detectionTimedOut => _detectionTimedOut;
@@ -103,8 +119,23 @@ class CallingViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _liveWorkTicker?.cancel();
     super.dispose();
+  }
+
+  /// Fire-and-forget on-duty location check-in ('clock_in' or 'call_proof').
+  /// Never blocks or fails the surrounding workflow.
+  void _captureLocationInBackground(String kind, {String? dialAttemptId}) {
+    unawaited(() async {
+      final failure = await _callingRepository.recordLocationCheckIn(
+        kind: kind,
+        dialAttemptId: dialAttemptId,
+      );
+      if (_isDisposed) return;
+      _locationFailure = failure;
+      notifyListeners();
+    }());
   }
 
   void _startWorkTicker() {
@@ -154,6 +185,9 @@ class CallingViewModel extends ChangeNotifier {
       _currentSessionId = res['session_id'] as String?;
       _startWorkTicker();
       notifyListeners();
+
+      // Record where the shift started (on-duty only, one-shot)
+      _captureLocationInBackground('clock_in');
 
       // Refresh background stats without wiping out active clocked-in state
       try {
@@ -462,6 +496,11 @@ class CallingViewModel extends ChangeNotifier {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
+
+    // Record where this call proof was submitted (on-duty only, one-shot).
+    // Runs alongside the upload and also covers the offline-queued path.
+    _captureLocationInBackground('call_proof',
+        dialAttemptId: _activeAttempt!.id);
 
     final dbOutcome = _outcomeToString(_outcome);
     final callStartedAt =

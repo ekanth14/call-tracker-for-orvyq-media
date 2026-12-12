@@ -11,6 +11,8 @@ Free, zero-telephony-overhead cold-calling accountability platform and verificat
 
 Employees call assigned business prospects directly from their personal mobile carriers. On Android, a companion Flutter app verifies outgoing calls by reading the device call log, filters numbers strictly on-device to protect worker privacy, enforces a **Call Lock** until post-call outcomes are recorded, and uploads verified proofs to Supabase. For **iOS and Safari users**, a dedicated **Progressive Web App (PWA)** provides the identical lead queue, native `tel:` dialer integration, live in-call stopwatches, pitch cheat sheets, and disposition sheets. Owners monitor team shifts, assign leads, inspect talk times, and moderate team chat via the Next.js production web portal.
 
+**Location check-ins (on-duty only):** with the caller's consent, the Android app and iOS PWA record the device location once at clock-in and once per submitted call proof — never continuously and never off duty. Owners use the **Live Dashboard** at `/live` in the web portal: a live map of every caller's last reported position, who is on duty or on a call right now, today's team numbers, and a full profile per caller (shift and quota, current call, recent calls with outcomes and call-proof locations, follow-ups, assigned leads, audit flags, devices, last 7 days). It updates via Supabase Realtime plus a 15-second refresh and reads through owner-only RPCs (`get_live_team_overview`, `get_caller_live_details`). Data lives in `caller_locations`, is writable only through the `record_caller_location` RPC, and is purged after 90 days with `purge_old_caller_locations()`.
+
 ---
 
 ## 🌐 Live Production Deployments & Access

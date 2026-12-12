@@ -30,13 +30,20 @@ Orvyqmedia explicitly warrants and agrees to the following technical and operati
      3. Duration of the call in seconds (evaluated against the ≥10-second connected threshold).
      4. SIM slot identifier (if reported by the Android OS).
      5. Verification evidence source (`device_log` vs `manual`).
+5. **On-Duty Location Check-ins:**
+   - The application records the device's GPS location at exactly two moments, and only while the employee is clocked in:
+     1. When the employee clocks in (starts a work shift).
+     2. When the employee submits the post-call dialog for a call to an assigned lead.
+   - Each check-in stores latitude, longitude, location accuracy, whether the device reported a mock/fake location provider, and a timestamp. It is visible to Orvyqmedia owners/managers in the admin portal, where the most recent check-in per employee is shown on a live map.
+   - **There is no continuous, background, or off-duty location tracking.** The app requests foreground location permission only; it cannot read location while closed or while the employee is off duty.
+   - Location permission can be refused or revoked in the phone's settings. If it is, the shift and calls still work; the check-in is simply not recorded and the employee is told so.
 
 ---
 
 ## 3. Data Retention & Departure Protocol
 
 1. **Retention Period:**
-   - Device-specific call logs are retained for performance audit purposes for a maximum of 90 days, after which they are archived or scrubbed.
+   - Device-specific call logs and location check-ins are retained for performance audit purposes for a maximum of 90 days, after which they are archived or scrubbed.
 2. **Employee Departure:**
    - Upon conclusion of employment or contract with Orvyqmedia:
      - The employee's account and device binding are immediately deactivated in Supabase.
@@ -51,6 +58,7 @@ By signing below, I acknowledge that:
 1. I have read and understood the terms of this Device Usage & Privacy Agreement.
 2. I consent to the installation of the Orvyqmedia Caller application on my Android device.
 3. I understand that only work calls placed to assigned leads will be verified, and my personal calls remain completely private.
+4. I consent to my device location being recorded and visible to Orvyqmedia managers when I clock in and when I submit a call, during work shifts only, and I understand it is not tracked at any other time.
 
 ---
 

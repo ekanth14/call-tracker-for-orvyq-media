@@ -15,9 +15,13 @@ class _ConsentScreenState extends State<ConsentScreen> {
   bool _checkLeadsOnly = false;
   bool _checkDurationOnly = false;
   bool _checkNoPersonalData = false;
+  bool _checkLocation = false;
 
   bool get _canProceed =>
-      _checkLeadsOnly && _checkDurationOnly && _checkNoPersonalData;
+      _checkLeadsOnly &&
+      _checkDurationOnly &&
+      _checkNoPersonalData &&
+      _checkLocation;
 
   Future<void> _handleAccept() async {
     final authVm = context.read<AuthViewModel>();
@@ -123,6 +127,12 @@ class _ConsentScreenState extends State<ConsentScreen> {
                       'No Contacts or Messages',
                       'Contacts, SMS, and WhatsApp messages are completely inaccessible to this app.',
                     ),
+                    const SizedBox(height: 10),
+                    _buildRuleRow(
+                      Icons.location_on_outlined,
+                      'On-Duty Location Check-ins Only',
+                      'Your location is shared with Orvyqmedia managers only while you are clocked in: once when you start your shift and once when you submit each call. There is no continuous or background tracking, and nothing is collected while you are off duty.',
+                    ),
                   ],
                 ),
               ),
@@ -175,6 +185,19 @@ class _ConsentScreenState extends State<ConsentScreen> {
                 dense: true,
                 title: const Text(
                   'I understand that personal calls, contacts, and messages are never stored on disk or uploaded to any server.',
+                  style: TextStyle(fontSize: 13, color: AppTheme.textMain),
+                ),
+              ),
+
+              // Checkbox 4
+              CheckboxListTile(
+                value: _checkLocation,
+                onChanged: (val) => setState(() => _checkLocation = val ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text(
+                  'I consent to my device location being recorded and visible to Orvyqmedia managers when I clock in and when I submit a call, during work shifts only.',
                   style: TextStyle(fontSize: 13, color: AppTheme.textMain),
                 ),
               ),

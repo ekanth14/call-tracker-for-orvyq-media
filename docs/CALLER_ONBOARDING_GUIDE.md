@@ -20,7 +20,8 @@ We respect your personal privacy. Our app operates under strict on-device filter
 | ✅ Outgoing work calls to **assigned leads only** | ❌ **Personal calls** (family, friends, personal contacts) |
 | ✅ Call duration (to verify talk time ≥ 10s) | ❌ **Text messages / SMS / WhatsApp** |
 | ✅ Timestamp of the work call | ❌ **Contacts list** |
-| ✅ Connected / not-connected outcome | ❌ **Audio recordings** (calls are NOT recorded) |
+| ✅ Connected / not-connected outcome | ❌ **Recordings of personal calls**, voice notes or any other audio |
+| ✅ Your phone's own recording of each lead call made through the app (when call recording is switched on) | ❌ **Photos, files and browsing** |
 
 *All filtering happens directly on your device. Personal phone numbers never leave your phone.*
 
@@ -37,7 +38,26 @@ We respect your personal privacy. Our app operates under strict on-device filter
 4. **Sign In:**
    - Enter your work email and temporary password.
 5. **Review Privacy Notice:**
-   - Read the 3 safeguards and tap **Accept & Enter Queue**.
+   - Read the safeguards, tick each box and tap **Accept & Enter Queue**.
+6. **Allow audio access when asked:**
+   - At your first clock-in, allow **Music and audio** (or **Storage** on older phones) so your phone's call recordings can be uploaded.
+
+---
+
+## 3a. Turn On Automatic Call Recording
+
+The app does not record calls itself. Your phone's **own dialer** does, and the app uploads that recording for each lead call. Turn on automatic recording once (exact menu names vary by phone model, see `docs/CALL_RECORDING.md`):
+
+| Phone | Where |
+|---|---|
+| Samsung | **Phone** app → ⋮ → **Settings** → **Record calls** → **Auto record calls** → on, **All calls** |
+| Xiaomi / Redmi / Poco | **Phone** app → **Settings** → **Call recording** → **Record calls automatically** → on, **All numbers** |
+| Realme / Oppo / OnePlus (ColorOS dialer) | **Phone** app → ⋮ → **Settings** → **Call recording** → **Auto-record calls** → **All calls** |
+| Vivo / iQOO | **Phone** app → **Settings** → **Call recording** → **Auto record calls** → **All calls** |
+
+**Tell every customer** at the start of the call: *"This call is recorded for quality and training."* The app shows this reminder during each call.
+
+If your phone has no call recorder, or it saves recordings only inside the Phone app (for example Google's Phone app), recordings can't be uploaded. Your calls still count as normal, and the app shows *"No recording found for your last call"*.
 
 ---
 

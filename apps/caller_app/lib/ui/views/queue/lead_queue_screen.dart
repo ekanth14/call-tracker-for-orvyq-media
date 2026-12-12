@@ -104,7 +104,7 @@ class _LeadQueueScreenState extends State<LeadQueueScreen> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Privacy Guarantee: Call tracking and location check-ins happen ONLY during work periods. Your location is recorded once when you clock in and once when you submit each call — never continuously, and never while off duty.',
+                        'Privacy Guarantee: Call tracking and location check-ins happen ONLY during work periods. Your location is recorded once when you clock in and once when you submit each call — never continuously, and never while off duty. Only your phone\'s recordings of calls to assigned leads made through this app are uploaded; personal calls and other recordings are never read.',
                         style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                       ),
                     ),
@@ -448,6 +448,38 @@ class _LeadQueueScreenState extends State<LeadQueueScreen> {
                           ),
                         ),
                       ),
+                    ],
+                  ),
+                ],
+                if (callingVm.recordingIssueMessage != null) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.mic_off_outlined,
+                          size: 13, color: Color(0xFFB45309)),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          callingVm.recordingIssueMessage!,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFB45309),
+                          ),
+                        ),
+                      ),
+                      if (callingVm.recordingNeedsPermission)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            minimumSize: const Size(0, 24),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: callingVm.requestRecordingPermission,
+                          child: const Text('Allow',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                        ),
                     ],
                   ),
                 ],

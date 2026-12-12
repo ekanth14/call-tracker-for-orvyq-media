@@ -369,7 +369,10 @@ class _HealthCheckScreenState extends State<HealthCheckScreen> {
                           'Certain Android devices aggressively kill background apps. If you experience missed syncs:\n\n'
                           '1. Xiaomi/MIUI: Enable "Autostart" and set Battery Saver to "No restrictions".\n'
                           '2. Samsung: Add Orvyqmedia Caller to "Never sleeping apps".\n'
-                          '3. Realme/Oppo: Turn on "Allow background activity" in App info.',
+                          '3. Realme/Oppo: Turn on "Allow background activity" in App info.\n\n'
+                          'Call recordings: turn on automatic call recording in your Phone app '
+                          '(Phone → Settings → Call recording / Record calls → record all calls automatically), '
+                          'and allow "Music and audio" access for Orvyqmedia Caller when asked.',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppTheme.textMuted,

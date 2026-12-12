@@ -8,7 +8,7 @@ Native Flutter Android application for Orvyqmedia employees to place cold calls 
 2. **On-Device Privacy Compliance (§6)**:
    - Only outgoing calls matching assigned leads are processed.
    - Zero personal calls are ever read, matched, or uploaded.
-   - Zero access to contacts, SMS, or audio recordings.
+   - Zero access to contacts or SMS. Audio access is used only to upload the dialer's recording of each lead call (see `docs/CALL_RECORDING.md`).
 3. **Mandatory Post-Call Dialog (§5)**:
    - Non-dismissible disposition dialog following every call.
    - Reason capture for non-interested leads (backed by database seed reasons).

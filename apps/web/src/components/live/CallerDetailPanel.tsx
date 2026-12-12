@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -22,6 +22,9 @@ import {
   UserCircle2,
 } from "lucide-react";
 import { KIND_LABEL, googleMapsUrl, timeAgo } from "@/lib/location";
+import { createClient } from "@/lib/supabase/client";
+import { RecordingPlayer } from "@/components/recordings/RecordingPlayer";
+import { CallRecordingSummary, RECORDING_COLUMNS, fetchRecordingsForCalls } from "@/lib/recordings";
 import {
   CallerDetails,
   LEAD_STATUS_LABEL,
@@ -141,7 +144,39 @@ function QuotaMeter({ worked, target }: { worked: number; target: number }) {
   );
 }
 
+/**
+ * Recordings for the calls shown in the panel. Refetched when the list of calls
+ * changes and once a minute, because recordings arrive shortly after a call.
+ */
+function useCallRecordings(callIds: string[], minuteTick: number) {
+  const key = callIds.join(",");
+  const [byCall, setByCall] = useState<Record<string, CallRecordingSummary>>({});
+  useEffect(() => {
+    if (!key) {
+      setByCall({});
+      return;
+    }
+    let cancelled = false;
+    const supabase = createClient();
+    fetchRecordingsForCalls(
+      (ids) => supabase.from("call_recordings").select(RECORDING_COLUMNS).in("call_id", ids),
+      key.split(",")
+    ).then((map) => {
+      if (!cancelled) setByCall(map);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [key, minuteTick]);
+  return byCall;
+}
+
 export default function CallerDetailPanel({ details, status, loading, error, now, onFocusLocation }: Props) {
+  const recordings = useCallRecordings(
+    details?.recent_calls.map((c) => c.id) ?? [],
+    Math.floor(now / 60000)
+  );
+
   if (error) {
     return (
       <div className="flex items-start gap-2 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-sm text-rose-800">
@@ -352,6 +387,7 @@ export default function CallerDetailPanel({ details, status, loading, error, now
                     <th className="px-2 py-2">Lead</th>
                     <th className="px-2 py-2">Outcome</th>
                     <th className="px-2 py-2 text-right">Talk</th>
+                    <th className="px-2 py-2">Recording</th>
                     <th className="px-2 py-2">Proof</th>
                     <th className="px-5 py-2">Location</th>
                   </tr>
@@ -383,6 +419,13 @@ export default function CallerDetailPanel({ details, status, loading, error, now
                         )}
                       </td>
                       <td className="px-2 py-2.5 text-right tabular-nums text-slate-700">{formatDuration(c.talk_secs)}</td>
+                      <td className="px-2 py-2.5">
+                        {recordings[c.id] ? (
+                          <RecordingPlayer recording={recordings[c.id]} compact />
+                        ) : (
+                          <span className="text-slate-400 text-xs">—</span>
+                        )}
+                      </td>
                       <td className="px-2 py-2.5 whitespace-nowrap text-xs">
                         {c.source === "device_log" ? (
                           <span className="inline-flex items-center gap-1 text-emerald-700">

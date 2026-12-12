@@ -18,7 +18,16 @@ import {
   Flame,
   Activity,
   BarChart3,
+  Mic,
 } from "lucide-react";
+import { RecordingPlayer } from "@/components/recordings/RecordingPlayer";
+import { RecordingSettingsToggle } from "@/components/recordings/RecordingSettingsToggle";
+import {
+  CallRecordingSummary,
+  RECORDING_COLUMNS,
+  fetchRecordingsForCalls,
+  formatRecordingLength,
+} from "@/lib/recordings";
 
 interface CallRow {
   id: string;
@@ -61,6 +70,8 @@ export default function CallsPage() {
   const [search, setSearch] = useState("");
   const [outcomeFilter, setOutcomeFilter] = useState("all");
   const [flagFilter, setFlagFilter] = useState("all");
+  const [recordingFilter, setRecordingFilter] = useState("all");
+  const [recordings, setRecordings] = useState<Record<string, CallRecordingSummary>>({});
 
   const fetchCalls = async () => {
     setLoading(true);
@@ -88,6 +99,13 @@ export default function CallsPage() {
       console.error("Error fetching calls:", error);
     } else if (data) {
       setCalls(data as any);
+      // Separate query so the call log still loads if recordings aren't set up yet.
+      setRecordings(
+        await fetchRecordingsForCalls(
+          (ids) => supabase.from("call_recordings").select(RECORDING_COLUMNS).in("call_id", ids),
+          data.map((c: { id: string }) => c.id)
+        )
+      );
     }
     setLoading(false);
   };
@@ -132,6 +150,7 @@ export default function CallsPage() {
       "Connected (≥10s)",
       "Outcome",
       "Flags",
+      "Recording",
       "Notes",
     ];
 
@@ -147,6 +166,7 @@ export default function CallsPage() {
       c.disposition?.connected ? "TRUE" : "FALSE",
       `"${c.disposition?.outcome || "pending"}"`,
       `"${(c.flags || []).map((f) => f.rule_code).join("; ")}"`,
+      recordings[c.id] ? `"Yes (${formatRecordingLength(recordings[c.id].duration_seconds)})"` : "No",
       `"${(c.disposition?.note || "").replace(/"/g, '""')}"`,
     ]);
 
@@ -186,11 +206,18 @@ export default function CallsPage() {
         ? (c.flags?.length ?? 0) > 0
         : (c.flags?.length ?? 0) === 0;
 
-    return matchesSearch && matchesOutcome && matchesFlags;
+    const matchesRecording =
+      recordingFilter === "all"
+        ? true
+        : recordingFilter === "recorded"
+        ? Boolean(recordings[c.id])
+        : !recordings[c.id];
+
+    return matchesSearch && matchesOutcome && matchesFlags && matchesRecording;
   });
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
+    <div className="p-8 max-w-7xl mx-auto w-full space-y-6">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -202,7 +229,8 @@ export default function CallsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3 shrink-0">
+          <RecordingSettingsToggle />
           <button
             onClick={exportToCSV}
             disabled={calls.length === 0}
@@ -305,6 +333,17 @@ export default function CallsPage() {
             <option value="flagged">Flagged Calls Only</option>
             <option value="clean">Clear Calls Only</option>
           </select>
+
+          {/* Recording Filter */}
+          <select
+            value={recordingFilter}
+            onChange={(e) => setRecordingFilter(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full md:w-auto"
+          >
+            <option value="all">All Recordings</option>
+            <option value="recorded">With Recording</option>
+            <option value="not_recorded">No Recording</option>
+          </select>
         </div>
       </div>
 
@@ -339,6 +378,7 @@ export default function CallsPage() {
                   <th className="py-3.5 px-6">Talk Duration</th>
                   <th className="py-3.5 px-6">System Finding</th>
                   <th className="py-3.5 px-6">Outcome</th>
+                  <th className="py-3.5 px-6">Recording</th>
                   <th className="py-3.5 px-6">Audit Flags</th>
                   <th className="py-3.5 px-6 text-right">Time</th>
                 </tr>
@@ -415,6 +455,18 @@ export default function CallsPage() {
                           </div>
                         ) : (
                           <span className="text-xs text-slate-400 italic">Pending dialog</span>
+                        )}
+                      </td>
+                      <td className="py-4 px-6">
+                        {recordings[call.id] ? (
+                          <RecordingPlayer recording={recordings[call.id]} compact />
+                        ) : (
+                          <span
+                            className="inline-flex items-center gap-1 text-xs text-slate-400"
+                            title="No recording: the call wasn't connected, the phone's automatic call recording is off, the caller used the iPhone web app, or recording was switched off"
+                          >
+                            <Mic className="h-3 w-3" /> None
+                          </span>
                         )}
                       </td>
                       <td className="py-4 px-6">

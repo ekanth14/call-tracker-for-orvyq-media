@@ -11,6 +11,7 @@ import '../../data/repositories/reason_repository.dart';
 import '../../data/services/background_sync_service.dart';
 import '../../data/services/call_launcher_service.dart';
 import '../../data/services/call_log_service.dart';
+import '../../data/services/call_recording_service.dart';
 import '../../data/services/location_service.dart';
 
 enum PostCallOutcome {
@@ -31,13 +32,27 @@ class CallingViewModel extends ChangeNotifier {
   final CallLauncherService _callLauncherService;
   final CallLogService _callLogService;
 
+  /// Uploads the phone dialer's recording of each lead call (null = feature off,
+  /// e.g. in tests or on platforms without the native bridge).
+  final CallRecordingQueue? _recordingQueue;
+
   CallingViewModel(
     this._callingRepository,
     this._leadRepository,
     this._reasonRepository,
     this._callLauncherService,
-    this._callLogService,
-  );
+    this._callLogService, {
+    CallRecordingQueue? recordingQueue,
+  }) : _recordingQueue = recordingQueue;
+
+  /// Pause before looking for a just-finished call's recording, so the dialer
+  /// can finish saving the file.
+  @visibleForTesting
+  static Duration recordingSaveDelay = const Duration(seconds: 3);
+
+  /// How soon to look again when a recording is not ready / not uploaded yet.
+  @visibleForTesting
+  static Duration recordingRetryDelay = const Duration(minutes: 1);
 
   bool _isCallLocked = false;
   DialAttemptModel? _activeAttempt;
@@ -56,6 +71,11 @@ class CallingViewModel extends ChangeNotifier {
   // Last location check-in problem (permission denied, GPS off, no fix), if any
   LocationFailure? _locationFailure;
   bool _isDisposed = false;
+
+  // Call recording (owner switch + status of the most recent upload)
+  bool? _callRecordingEnabled;
+  RecordingOutcome? _lastRecordingOutcome;
+  Timer? _recordingRetryTimer;
 
   // Call-Log Detection State (§5.3 & §6)
   DeviceCallLogModel? _matchedCallLog;
@@ -99,6 +119,22 @@ class CallingViewModel extends ChangeNotifier {
         null => null,
       };
 
+  /// True when the owner has call recording switched on (null = not known yet).
+  bool? get callRecordingEnabled => _callRecordingEnabled;
+  RecordingOutcome? get lastRecordingOutcome => _lastRecordingOutcome;
+
+  /// Why the most recent call's recording could not be uploaded (null if OK).
+  String? get recordingIssueMessage => switch (_lastRecordingOutcome) {
+        RecordingOutcome.noPermission =>
+          'Allow access to audio files so your call recordings can be uploaded.',
+        RecordingOutcome.notFound =>
+          'No recording found for your last call. Turn on automatic call recording in your Phone app.',
+        _ => null,
+      };
+
+  bool get recordingNeedsPermission =>
+      _lastRecordingOutcome == RecordingOutcome.noPermission;
+
   DeviceCallLogModel? get matchedCallLog => _matchedCallLog;
   bool get isDetectingCallLog => _isDetectingCallLog;
   bool get detectionTimedOut => _detectionTimedOut;
@@ -121,13 +157,16 @@ class CallingViewModel extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     _liveWorkTicker?.cancel();
+    _recordingRetryTimer?.cancel();
     super.dispose();
   }
 
   /// Fire-and-forget on-duty location check-in ('clock_in' or 'call_proof').
-  /// Never blocks or fails the surrounding workflow.
-  void _captureLocationInBackground(String kind, {String? dialAttemptId}) {
-    unawaited(() async {
+  /// Never blocks or fails the surrounding workflow. The returned future only
+  /// lets clock-in wait for the location prompt before showing another one.
+  Future<void> _captureLocationInBackground(String kind,
+      {String? dialAttemptId}) {
+    final done = () async {
       final failure = await _callingRepository.recordLocationCheckIn(
         kind: kind,
         dialAttemptId: dialAttemptId,
@@ -135,7 +174,97 @@ class CallingViewModel extends ChangeNotifier {
       if (_isDisposed) return;
       _locationFailure = failure;
       notifyListeners();
+    }();
+    unawaited(done);
+    return done;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Call recordings
+  // ---------------------------------------------------------------------------
+
+  Future<void> _refreshRecordingEnabled() async {
+    final queue = _recordingQueue;
+    if (queue == null) return;
+    try {
+      _callRecordingEnabled = await queue.uploader.backend.isRecordingEnabled();
+    } catch (_) {
+      // Keep the last known value (offline, or server not updated yet).
+    }
+    if (!_isDisposed) notifyListeners();
+  }
+
+  /// Tries the queued recording uploads once; schedules another try while the
+  /// newest one is still waiting (recorder saving, offline, dialog not synced).
+  Future<void> _processRecordings() async {
+    final queue = _recordingQueue;
+    if (queue == null || _isDisposed) return;
+    RecordingOutcome? outcome;
+    try {
+      outcome = await queue.process();
+    } catch (_) {
+      return;
+    }
+    if (outcome == null || _isDisposed) return;
+    _lastRecordingOutcome = outcome;
+    if (outcome == RecordingOutcome.disabled) _callRecordingEnabled = false;
+    notifyListeners();
+
+    if (outcome == RecordingOutcome.notFoundYet ||
+        outcome == RecordingOutcome.waitingForCall ||
+        outcome == RecordingOutcome.retryLater) {
+      _recordingRetryTimer?.cancel();
+      _recordingRetryTimer = Timer(recordingRetryDelay, () {
+        unawaited(_processRecordings());
+      });
+    }
+  }
+
+  void _queueRecording(RecordingJob? job) {
+    final queue = _recordingQueue;
+    if (job == null || queue == null) return;
+    unawaited(() async {
+      try {
+        await queue.enqueue(job);
+        await Future<void>.delayed(recordingSaveDelay);
+        await _processRecordings();
+      } catch (_) {}
     }());
+  }
+
+  /// After clock-in: wait for the location prompt, then (if recording is on)
+  /// ask once for audio file access and upload anything still queued.
+  Future<void> _setUpRecordingAfterClockIn(Future<void> locationDone) async {
+    final queue = _recordingQueue;
+    if (queue == null) return;
+    try {
+      await locationDone;
+    } catch (_) {}
+    await _refreshRecordingEnabled();
+    if (_callRecordingEnabled == true) {
+      try {
+        if (!await queue.uploader.finder.hasPermission()) {
+          await queue.uploader.finder.requestPermission();
+        }
+      } catch (_) {}
+    }
+    await _processRecordings();
+  }
+
+  /// Shows the audio-file permission prompt again (from the status banner).
+  Future<void> requestRecordingPermission() async {
+    final queue = _recordingQueue;
+    if (queue == null) return;
+    var granted = false;
+    try {
+      granted = await queue.uploader.finder.requestPermission();
+    } catch (_) {}
+    if (_isDisposed) return;
+    if (granted) {
+      _lastRecordingOutcome = null;
+      notifyListeners();
+      await _processRecordings();
+    }
   }
 
   void _startWorkTicker() {
@@ -171,6 +300,12 @@ class CallingViewModel extends ChangeNotifier {
       _isWorkStatusLoading = false;
       notifyListeners();
     }
+
+    // Pick up recording uploads left over from earlier (e.g. app was closed).
+    unawaited(() async {
+      await _refreshRecordingEnabled();
+      await _processRecordings();
+    }());
   }
 
   /// Clocks into active work shift, allowing lead calling and daily quota logging.
@@ -186,8 +321,10 @@ class CallingViewModel extends ChangeNotifier {
       _startWorkTicker();
       notifyListeners();
 
-      // Record where the shift started (on-duty only, one-shot)
-      _captureLocationInBackground('clock_in');
+      // Record where the shift started (on-duty only, one-shot), then set up
+      // call-recording access once the location prompt is out of the way.
+      final locationDone = _captureLocationInBackground('clock_in');
+      unawaited(_setUpRecordingAfterClockIn(locationDone));
 
       // Refresh background stats without wiping out active clocked-in state
       try {
@@ -508,6 +645,18 @@ class CallingViewModel extends ChangeNotifier {
     final simSlot = _matchedCallLog?.simSlot;
     final evidenceSource = _matchedCallLog != null ? 'device_log' : 'manual';
 
+    // Only calls verified against the phone's call log (exact start time and
+    // talk time) are matched to a dialer recording; unconnected calls have none.
+    final matchedLog = _matchedCallLog;
+    final recordingJob = (matchedLog != null && matchedLog.durationSecs > 0)
+        ? RecordingJob(
+            dialAttemptId: _activeAttempt!.id,
+            leadPhoneE164: _activeLead!.phoneE164,
+            callStartedAt: matchedLog.startedAt,
+            talkSecs: matchedLog.durationSecs,
+          )
+        : null;
+
     try {
       await _callingRepository.submitCallDialog(
         dialAttemptId: _activeAttempt!.id,
@@ -533,6 +682,7 @@ class CallingViewModel extends ChangeNotifier {
       _matchedCallLog = null;
       _isLoading = false;
       notifyListeners();
+      _queueRecording(recordingJob);
       return true;
     } catch (e) {
       // Offline fallback: Queue for WorkManager background sync (§5.2)
@@ -565,6 +715,8 @@ class CallingViewModel extends ChangeNotifier {
       _matchedCallLog = null;
       _isLoading = false;
       notifyListeners();
+      // The recording waits in its own queue until this call proof has synced.
+      _queueRecording(recordingJob);
       return true;
     }
   }

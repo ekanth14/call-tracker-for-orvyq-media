@@ -16,12 +16,14 @@ class _ConsentScreenState extends State<ConsentScreen> {
   bool _checkDurationOnly = false;
   bool _checkNoPersonalData = false;
   bool _checkLocation = false;
+  bool _checkRecording = false;
 
   bool get _canProceed =>
       _checkLeadsOnly &&
       _checkDurationOnly &&
       _checkNoPersonalData &&
-      _checkLocation;
+      _checkLocation &&
+      _checkRecording;
 
   Future<void> _handleAccept() async {
     final authVm = context.read<AuthViewModel>();
@@ -117,9 +119,9 @@ class _ConsentScreenState extends State<ConsentScreen> {
                     ),
                     const SizedBox(height: 10),
                     _buildRuleRow(
-                      Icons.mic_off_outlined,
-                      'No Audio Recording',
-                      'The app does not record, transmit, or store any call audio.',
+                      Icons.mic_none_outlined,
+                      'Work Call Recordings',
+                      'The app never records audio itself. When Orvyqmedia has call recording switched on, the recording your phone\'s own dialer saves for a call to an assigned lead made through this app is uploaded for quality review by Orvyqmedia owners. Other recordings and personal calls are never read or uploaded. Recordings are kept for a limited time and then deleted.',
                     ),
                     const SizedBox(height: 10),
                     _buildRuleRow(
@@ -198,6 +200,20 @@ class _ConsentScreenState extends State<ConsentScreen> {
                 dense: true,
                 title: const Text(
                   'I consent to my device location being recorded and visible to Orvyqmedia managers when I clock in and when I submit a call, during work shifts only.',
+                  style: TextStyle(fontSize: 13, color: AppTheme.textMain),
+                ),
+              ),
+
+              // Checkbox 5
+              CheckboxListTile(
+                value: _checkRecording,
+                onChanged: (val) =>
+                    setState(() => _checkRecording = val ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text(
+                  'I consent to my phone\'s recordings of calls to assigned leads made through this app being uploaded and listened to by Orvyqmedia owners, and I will tell each customer that the call is recorded.',
                   style: TextStyle(fontSize: 13, color: AppTheme.textMain),
                 ),
               ),

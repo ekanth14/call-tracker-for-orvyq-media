@@ -2,8 +2,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 class StorageService {
-  // v2: consent text now covers on-duty location check-ins, so everyone re-accepts.
-  static const String _keyConsentAccepted = 'has_accepted_privacy_consent_v2';
+  // v2: consent text covers on-duty location check-ins.
+  // v3: consent text covers uploading the dialer's recordings of lead calls,
+  // so everyone re-accepts.
+  static const String _keyConsentAccepted = 'has_accepted_privacy_consent_v3';
   static const String _keyDeviceId = 'device_local_id';
 
   final SharedPreferences _prefs;

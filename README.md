@@ -13,6 +13,8 @@ Employees call assigned business prospects directly from their personal mobile c
 
 **Location check-ins (on-duty only):** with the caller's consent, the Android app and iOS PWA record the device location once at clock-in and once per submitted call proof — never continuously and never off duty. Owners use the **Live Dashboard** at `/live` in the web portal: a live map of every caller's last reported position, who is on duty or on a call right now, today's team numbers, and a full profile per caller (shift and quota, current call, recent calls with outcomes and call-proof locations, follow-ups, assigned leads, audit flags, devices, last 7 days). It updates via Supabase Realtime plus a 15-second refresh and reads through owner-only RPCs (`get_live_team_overview`, `get_caller_live_details`). Data lives in `caller_locations`, is writable only through the `record_caller_location` RPC, and is purged after 90 days with `purge_old_caller_locations()`.
 
+**Call recordings (Android):** owners can listen to each lead call on the **Call Log** page and in the Live Dashboard. Android doesn't let apps record calls, so the caller app uploads the recording made by the phone's own dialer (automatic call recording must be on), matched to that one lead call by number, time and length; personal calls and other audio are never read. Audio sits in the private `call-recordings` bucket, plays through a 10-minute signed link from an owner-only server route, and every play is logged. Owners can switch recording off; recordings are deleted after 90 days with `npm run purge:recordings`. See `docs/CALL_RECORDING.md` for supported phones, the customer notice and setup.
+
 ---
 
 ## 🌐 Live Production Deployments & Access

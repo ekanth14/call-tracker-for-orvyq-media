@@ -3,6 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:workmanager/workmanager.dart';
 
+import 'call_recording_service.dart';
+
 const String kBackgroundSyncTaskKey = 'com.orvyqmedia.caller_app.sync_task';
 const String _kPendingSyncQueueKey = 'pending_unsubmitted_sync_queue';
 const String _kPendingLocationQueueKey = 'pending_location_checkin_queue';
@@ -215,6 +217,31 @@ class BackgroundSyncService {
     SharedPreferences? testPrefs,
   }) async {
     final prefs = testPrefs ?? await SharedPreferences.getInstance();
+    final result = await _processProofAndLocationQueues(
+      client: client,
+      prefs: prefs,
+    );
+
+    // Call recordings go last: they attach to call proofs that must sync first.
+    // (Needs the native bridge, so it only does work in the foreground app.)
+    if (CallRecordingQueue.hasPending(prefs)) {
+      try {
+        final supabase = client ?? Supabase.instance.client;
+        await CallRecordingQueue(
+          uploader: CallRecordingUploader(
+            backend: SupabaseRecordingBackend(supabase),
+          ),
+          prefs: () async => prefs,
+        ).process();
+      } catch (_) {}
+    }
+    return result;
+  }
+
+  static Future<Map<String, int>> _processProofAndLocationQueues({
+    SupabaseClient? client,
+    required SharedPreferences prefs,
+  }) async {
     final queueJson = prefs.getStringList(_kPendingSyncQueueKey) ?? [];
 
     final hasPendingLocations =

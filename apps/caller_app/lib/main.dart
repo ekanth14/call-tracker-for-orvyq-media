@@ -11,6 +11,7 @@ import 'data/repositories/reason_repository.dart';
 import 'data/services/background_sync_service.dart';
 import 'data/services/call_launcher_service.dart';
 import 'data/services/call_log_service.dart';
+import 'data/services/call_recording_service.dart';
 import 'data/services/storage_service.dart';
 import 'ui/router/app_router.dart';
 import 'ui/view_models/auth_view_model.dart';
@@ -60,6 +61,11 @@ Future<void> main() async {
     reasonRepository,
     callLauncherService,
     callLogService,
+    recordingQueue: CallRecordingQueue(
+      uploader: CallRecordingUploader(
+        backend: SupabaseRecordingBackend(supabase),
+      ),
+    ),
   );
   final statsViewModel = StatsViewModel(callingRepository);
 

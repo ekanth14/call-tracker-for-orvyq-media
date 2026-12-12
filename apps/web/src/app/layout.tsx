@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Orvyqmedia Call Tracker",
-  description: "Cold-Calling Tracker & Mobile Web App for Orvyqmedia Telecallers",
+  title: "Zion Call Tracker",
+  description: "Cold-Calling Tracker & Mobile Web App for Zion Telecallers",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Orvyq Caller",
+    title: "Zion Call Tracker",
   },
   icons: {
     icon: "/icon.svg",
@@ -35,7 +35,7 @@ export default function RootLayout({
       <head>
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="Orvyq Caller" />
+        <meta name="apple-mobile-web-app-title" content="Zion" />
         <meta name="format-detection" content="telephone=no" />
       </head>
       <body className="min-h-screen bg-slate-900 text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">

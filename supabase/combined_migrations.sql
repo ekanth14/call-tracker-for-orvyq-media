@@ -1,5 +1,5 @@
 -- ============================================================================
--- ORVYQMEDIA COLD-CALLING TRACKER: COMBINED MIGRATIONS (PHASE 0 & PHASE 1)
+-- ZION CALL TRACKER: COMBINED MIGRATIONS (PHASE 0 & PHASE 1)
 -- Run this in Supabase Dashboard SQL Editor or via `supabase db push`
 -- ============================================================================
 
@@ -1161,7 +1161,7 @@ VALUES
     'Elevator Pitch Opener',
     'pitch',
     'cold',
-    'Hi [Lead Name], this is [Caller Name] from Orvyq Media. I noticed your recent work in [City/Field], and I''m reaching out because we help companies like yours increase qualified leads by 3x without increasing ad spend. Do you have 60 seconds for a quick intro?',
+    'Hi [Lead Name], this is [Caller Name] from Zion. I noticed your recent work in [City/Field], and I''m reaching out because we help companies like yours increase qualified leads by 3x without increasing ad spend. Do you have 60 seconds for a quick intro?',
     1
 ),
 (

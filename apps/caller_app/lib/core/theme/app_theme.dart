@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Clean, high-contrast, modern Material 3 theme for Orvyqmedia
+/// Clean, high-contrast, modern Material 3 theme for Zion
 class AppTheme {
   AppTheme._();
 

@@ -1,11 +1,11 @@
-# Orvyq Media Cold-Calling Tracker & Sales Operations Platform
+# Zion Cold-Calling Tracker & Sales Operations Platform
 ## Technical Architecture & Engineering Verification Report
 
 ---
 
 ## 1. Executive Summary & System Overview
 
-The **Orvyq Media Cold-Calling Tracker** is a telesales execution and monitoring system engineered to streamline outbound sales campaigns, prevent self-reported calling fraud, protect employee personal privacy on personal SIM devices, and track daily operational productivity.
+The **Zion Cold-Calling Tracker** is a telesales execution and monitoring system engineered to streamline outbound sales campaigns, prevent self-reported calling fraud, protect employee personal privacy on personal SIM devices, and track daily operational productivity.
 
 ### Primary Architectural Objectives & Current Status:
 - **Verified Outbound Calling:** Replaces unverifiable caller claims by querying native Android call logs against assigned leads within a bounded dial attempt window. Evaluates duration against a strict 10-second connected threshold. Manual entries without log matches are recorded explicitly as `unverified/manual`.
@@ -16,7 +16,7 @@ The **Orvyq Media Cold-Calling Tracker** is a telesales execution and monitoring
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                                 ORVYQ MEDIA ECOSYSTEM                                  │
+│                                 ZION ECOSYSTEM                                            │
 ├──────────────────────────────┬─────────────────────────────┬───────────────────────────┤
 │    OWNER WEB DASHBOARD       │      SUPABASE BACKEND       │    ANDROID CALLER APP     │
 │   (Next.js 15 App Router)    │  (PostgreSQL 15 + Realtime) │     (Flutter 3.47 SDK)    │
@@ -140,10 +140,10 @@ The production database schema uses:
 Google Play Developer Program Policy strictly restricts the use of the `READ_CALL_LOG` and `WRITE_CALL_LOG` permission groups:
 - **Core Requirement:** An application requesting `READ_CALL_LOG` must have a core functionality that depends on call log access and can only be approved if the application is registered as the device's **Default Phone/Dialer Handler** or **Default Assistant**.
 - **Enterprise / B2B Exception Policy:** Google Play does not permit general corporate employee tracking apps on personal devices to use `READ_CALL_LOG` unless operating under an approved enterprise Work Profile (Android Enterprise MDM) with strict managed configurations.
-- **Approval Risk Assessment:** Submitting the Orvyq Media Caller application to the public Google Play Store carries an **extremely high probability of rejection** under the Permissions & User Data Policy.
+- **Approval Risk Assessment:** Submitting the Zion Caller application to the public Google Play Store carries an **extremely high probability of rejection** under the Permissions & User Data Policy.
 
 ### 5.2 Authorized Distribution Model: Direct Enterprise APK / Sideloading
-To ensure uninterrupted operational capability, Orvyq Media utilizes **Direct Enterprise APK Sideloading**:
+To ensure uninterrupted operational capability, Zion utilizes **Direct Enterprise APK Sideloading**:
 1. Distribution is managed directly via an internal secure portal or Mobile Device Management (MDM).
 2. The compiled release APK (`app-release.apk`, 58.7 MB) is installed directly on authorized employee devices.
 3. This bypasses Google Play Store review restrictions while maintaining strict Section 6 cryptographic and privacy guarantees in software.
@@ -291,7 +291,7 @@ To support **Apple iOS (iPhone & iPad)** users without requiring manual IPA side
   1. Open Safari on iPhone and navigate to `https://web-iota-one-57.vercel.app`.
   2. Log in with employee credentials (or owner account). Callers are automatically routed to `/caller`.
   3. Tap the **Share** button in Safari (box with upward arrow) and select **"Add to Home Screen"**.
-  4. The app installs as a standalone icon (`Orvyq Caller`) that launches full-screen without Safari browser bars, utilizing native iOS safe-area insets.
+  4. The app installs as a standalone icon (`Zion Call Tracker`) that launches full-screen without Safari browser bars, utilizing native iOS safe-area insets.
 
 ### 10.2 Core iOS Capabilities
 1. **Shift Guard & Privacy Boundary:**

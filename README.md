@@ -1,4 +1,4 @@
-# Orvyqmedia Cold-Calling Tracker
+# Zion Call Tracker
 
 [![Live Production](https://img.shields.io/badge/Vercel-Live%20Production-success?logo=vercel&logoColor=white)](https://web-iota-one-57.vercel.app)
 [![Flutter](https://img.shields.io/badge/Flutter-3.29.0-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
@@ -7,7 +7,7 @@
 [![Vitest](https://img.shields.io/badge/Vitest-24%2F24%20Passing-6E9F18?logo=vitest&logoColor=white)](https://vitest.dev)
 [![License](https://img.shields.io/badge/License-Proprietary-blue.svg)](#)
 
-Free, zero-telephony-overhead cold-calling accountability platform and verification engine for **Orvyqmedia**. 
+Free, zero-telephony-overhead cold-calling accountability platform and verification engine for **Zion**. 
 
 Employees call assigned business prospects directly from their personal mobile carriers. On Android, a companion Flutter app verifies outgoing calls by reading the device call log, filters numbers strictly on-device to protect worker privacy, enforces a **Call Lock** until post-call outcomes are recorded, and uploads verified proofs to Supabase. For **iOS and Safari users**, a dedicated **Progressive Web App (PWA)** provides the identical lead queue, native `tel:` dialer integration, live in-call stopwatches, pitch cheat sheets, and disposition sheets. Owners monitor team shifts, assign leads, inspect talk times, and moderate team chat via the Next.js production web portal.
 
@@ -152,7 +152,7 @@ call-tracker-for-orvyq-media/
 │       └── tests/                       # Vitest suite (24 unit tests)
 │
 ├── docs/
-│   ├── ORVYQ_MEDIA_CALLER.md            # Comprehensive system & QA test report
+│   ├── ZION_CALL_TRACKER.md            # Comprehensive system & QA test report
 │   ├── EMPLOYEE_CONSENT_FORM.md         # Worker privacy policy & consent terms
 │   └── assets/screenshots/              # Visual screenshots for README & docs
 │
@@ -256,4 +256,4 @@ cd apps/caller_app && flutter test
 
 ## 📄 License & Disclaimer
 
-Proprietary software developed for **Orvyqmedia**. All rights reserved. Designed to ensure ethical cold-calling compliance, data privacy, and work shift accountability.
+Proprietary software developed for **Zion**. All rights reserved. Designed to ensure ethical cold-calling compliance, data privacy, and work shift accountability.

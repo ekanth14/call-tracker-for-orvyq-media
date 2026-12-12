@@ -79,15 +79,15 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: callingViewModel),
         ChangeNotifierProvider.value(value: statsViewModel),
       ],
-      child: OrvyqCallerApp(router: appRouter),
+      child: ZionCallerApp(router: appRouter),
     ),
   );
 }
 
-class OrvyqCallerApp extends StatelessWidget {
+class ZionCallerApp extends StatelessWidget {
   final AppRouter router;
 
-  const OrvyqCallerApp({super.key, required this.router});
+  const ZionCallerApp({super.key, required this.router});
 
   @override
   Widget build(BuildContext context) {

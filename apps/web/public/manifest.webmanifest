@@ -1,7 +1,7 @@
 {
-  "name": "Orvyqmedia Caller",
-  "short_name": "Orvyq Caller",
-  "description": "Cold-Calling Tracker & Lead Management for Orvyqmedia Telecallers",
+  "name": "Zion Call Tracker",
+  "short_name": "Zion",
+  "description": "Cold-Calling Tracker & Lead Management for Zion Telecallers",
   "start_url": "/caller",
   "display": "standalone",
   "background_color": "#0f172a",

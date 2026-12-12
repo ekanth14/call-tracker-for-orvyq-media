@@ -779,7 +779,7 @@ export default function CallerAppPage() {
       <div className="flex h-screen items-center justify-center bg-slate-950 text-white">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
-          <div className="text-sm font-medium text-slate-400">Loading Orvyq Caller...</div>
+          <div className="text-sm font-medium text-slate-400">Loading Zion Call Tracker...</div>
         </div>
       </div>
     );
@@ -803,7 +803,7 @@ export default function CallerAppPage() {
           </div>
           <div>
             <div className="text-sm font-bold text-white tracking-tight flex items-center gap-1.5 leading-none">
-              Orvyqmedia
+              Zion
               <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
                 iOS Caller
               </span>
@@ -1046,7 +1046,7 @@ export default function CallerAppPage() {
                         {/* WhatsApp Button */}
                         <a
                           href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-                            `Hi ${lead.name || ""}, this is ${profile?.full_name || "Orvyqmedia"}. Following up regarding our discussion.`
+                            `Hi ${lead.name || ""}, this is ${profile?.full_name || "Zion"}. Following up regarding our discussion.`
                           )}`}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -1150,7 +1150,7 @@ export default function CallerAppPage() {
               <div className="flex items-center gap-2">
                 <MessageSquare className="h-4 w-4 text-teal-400" />
                 <span className="text-xs font-bold text-white uppercase tracking-wider">
-                  Orvyq Team Channel
+                  Zion Team Channel
                 </span>
               </div>
               <span className="text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded-full font-medium">
@@ -1323,7 +1323,7 @@ export default function CallerAppPage() {
                 Employee Privacy & Tracking Policy
               </div>
               <p className="leading-relaxed text-[11px]">
-                To ensure worker privacy, Orvyqmedia only tracks call attempts, talk duration, and dispositions while you are actively clocked in. Personal calls placed while off duty are never recorded or inspected. Your location is shared with managers once when you clock in and once when you submit each call — never continuously and never while off duty. Your browser will ask for location permission.
+                To ensure worker privacy, Zion only tracks call attempts, talk duration, and dispositions while you are actively clocked in. Personal calls placed while off duty are never recorded or inspected. Your location is shared with managers once when you clock in and once when you submit each call — never continuously and never while off duty. Your browser will ask for location permission.
               </p>
             </div>
 

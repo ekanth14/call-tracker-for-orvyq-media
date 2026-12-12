@@ -180,7 +180,7 @@ export default function CallsPage() {
     link.setAttribute("href", url);
     link.setAttribute(
       "download",
-      `orvyq_calls_export_${new Date().toISOString().slice(0, 10)}.csv`
+      `zion_calls_export_${new Date().toISOString().slice(0, 10)}.csv`
     );
     document.body.appendChild(link);
     link.click();

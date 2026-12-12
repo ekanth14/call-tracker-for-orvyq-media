@@ -54,7 +54,7 @@ export default async function DashboardLayout({
           </div>
           <div>
             <div className="font-bold text-white tracking-tight leading-none text-base">
-              Orvyqmedia
+              Zion
             </div>
             <div className="text-[10px] uppercase font-semibold text-indigo-400 tracking-wider mt-1 flex items-center gap-1">
               <ShieldCheck className="h-3 w-3" /> Call Tracker

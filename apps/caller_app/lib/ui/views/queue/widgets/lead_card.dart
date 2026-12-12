@@ -210,7 +210,7 @@ class LeadCard extends StatelessWidget {
                       WhatsAppHelper.openFollowUpChat(
                         phoneE164: lead.phoneE164,
                         leadName: lead.name,
-                        callerName: 'Orvyq Media',
+                        callerName: 'Zion',
                       );
                     },
                   ),

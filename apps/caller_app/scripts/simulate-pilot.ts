@@ -11,7 +11,7 @@ const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const admin = createClient(supabaseUrl, serviceRoleKey);
 
 async function runPilotSimulation() {
-  console.log("\n🚀 Starting Orvyqmedia Pilot Simulation (Phase 5)...");
+  console.log("\n🚀 Starting Zion Pilot Simulation (Phase 5)...");
 
   // 1. Find pilot caller (e.g. ekanthbs45@gmail.com)
   const { data: callerProfile, error: callerErr } = await admin

@@ -76,7 +76,7 @@ class _ConsentScreenState extends State<ConsentScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Orvyqmedia uses Android call-log verification so employees can use their personal SIM without paying for expensive telephony bridges. Your privacy is strictly protected by architectural rules.',
+                'Zion uses Android call-log verification so employees can use their personal SIM without paying for expensive telephony bridges. Your privacy is strictly protected by architectural rules.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
@@ -121,7 +121,7 @@ class _ConsentScreenState extends State<ConsentScreen> {
                     _buildRuleRow(
                       Icons.mic_none_outlined,
                       'Work Call Recordings',
-                      'The app never records audio itself. When Orvyqmedia has call recording switched on, the recording your phone\'s own dialer saves for a call to an assigned lead made through this app is uploaded for quality review by Orvyqmedia owners. Other recordings and personal calls are never read or uploaded. Recordings are kept for a limited time and then deleted.',
+                      'The app never records audio itself. When Zion has call recording switched on, the recording your phone\'s own dialer saves for a call to an assigned lead made through this app is uploaded for quality review by Zion owners. Other recordings and personal calls are never read or uploaded. Recordings are kept for a limited time and then deleted.',
                     ),
                     const SizedBox(height: 10),
                     _buildRuleRow(
@@ -133,7 +133,7 @@ class _ConsentScreenState extends State<ConsentScreen> {
                     _buildRuleRow(
                       Icons.location_on_outlined,
                       'On-Duty Location Check-ins Only',
-                      'Your location is shared with Orvyqmedia managers only while you are clocked in: once when you start your shift and once when you submit each call. There is no continuous or background tracking, and nothing is collected while you are off duty.',
+                      'Your location is shared with Zion managers only while you are clocked in: once when you start your shift and once when you submit each call. There is no continuous or background tracking, and nothing is collected while you are off duty.',
                     ),
                   ],
                 ),
@@ -199,7 +199,7 @@ class _ConsentScreenState extends State<ConsentScreen> {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 title: const Text(
-                  'I consent to my device location being recorded and visible to Orvyqmedia managers when I clock in and when I submit a call, during work shifts only.',
+                  'I consent to my device location being recorded and visible to Zion managers when I clock in and when I submit a call, during work shifts only.',
                   style: TextStyle(fontSize: 13, color: AppTheme.textMain),
                 ),
               ),
@@ -213,7 +213,7 @@ class _ConsentScreenState extends State<ConsentScreen> {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 title: const Text(
-                  'I consent to my phone\'s recordings of calls to assigned leads made through this app being uploaded and listened to by Orvyqmedia owners, and I will tell each customer that the call is recorded.',
+                  'I consent to my phone\'s recordings of calls to assigned leads made through this app being uploaded and listened to by Zion owners, and I will tell each customer that the call is recorded.',
                   style: TextStyle(fontSize: 13, color: AppTheme.textMain),
                 ),
               ),

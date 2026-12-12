@@ -45,7 +45,7 @@ Some phones save **AMR/3GP** files. Browsers can't play those, so the portal sho
 
 ## Legal notice to customers
 
-Recording calls is generally lawful for a party to the call in India, but Orvyqmedia must tell customers. Under the Digital Personal Data Protection Act, 2023, people must be notified before their personal data is processed. While recording is on, the app shows callers this reminder during every call:
+Recording calls is generally lawful for a party to the call in India, but Zion must tell customers. Under the Digital Personal Data Protection Act, 2023, people must be notified before their personal data is processed. While recording is on, the app shows callers this reminder during every call:
 
 > "This call is recorded for quality and training."
 

@@ -1,5 +1,5 @@
 -- Migration: 20261017000001_initial_schema.sql
--- Description: Core schema for Orvyqmedia Cold-Calling Tracker (ARCHITECTURE.md Sec 8 + ANDROID_FIRST_ADDENDUM.md Sec 7)
+-- Description: Core schema for Zion Call Tracker (ARCHITECTURE.md Sec 8 + ANDROID_FIRST_ADDENDUM.md Sec 7)
 
 -- Enable UUID extension
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";

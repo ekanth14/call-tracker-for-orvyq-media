@@ -85,7 +85,7 @@ export default async function DashboardPage() {
             Cold-Calling Operations
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Welcome to the Orvyqmedia owner command center. Monitor lead assignment and caller activity.
+            Welcome to the Zion owner command center. Monitor lead assignment and caller activity.
           </p>
         </div>
 

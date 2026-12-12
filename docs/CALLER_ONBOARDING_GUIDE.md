@@ -1,6 +1,6 @@
-# Orvyqmedia Caller Onboarding & Setup Guide
+# Zion Call Tracker Onboarding & Setup Guide
 
-Welcome to the Orvyqmedia calling team! This guide explains how to install the caller app on your Android phone, set up your device, and understand your calling workflow.
+Welcome to the Zion calling team! This guide explains how to install the caller app on your Android phone, set up your device, and understand your calling workflow.
 
 ---
 
@@ -34,7 +34,7 @@ We respect your personal privacy. Our app operates under strict on-device filter
 2. **Allow Installation:**
    - When prompted with *"For security, your phone is not allowed to install unknown apps from this source"*, tap **Settings** $\rightarrow$ enable **Allow from this source**.
 3. **Open App:**
-   - Launch **Orvyqmedia Caller** from your home screen.
+   - Launch **Zion Call Tracker** from your home screen.
 4. **Sign In:**
    - Enter your work email and temporary password.
 5. **Review Privacy Notice:**
@@ -66,7 +66,7 @@ If your phone has no call recorder, or it saves recordings only inside the Phone
 Certain Android phones aggressively kill background apps. Follow the steps below for your phone brand so your call proofs sync reliably:
 
 ### 📱 Xiaomi / Redmi / Poco (MIUI & HyperOS)
-1. Open the pre-installed **Security** app $\rightarrow$ **Manage apps** $\rightarrow$ **Orvyqmedia Caller**.
+1. Open the pre-installed **Security** app $\rightarrow$ **Manage apps** $\rightarrow$ **Zion Call Tracker**.
 2. Turn ON **Autostart**.
 3. Under **Battery saver**, select **No restrictions**.
 4. In App permissions, ensure **Phone** and **Call logs** are allowed.
@@ -74,19 +74,19 @@ Certain Android phones aggressively kill background apps. Follow the steps below
 ### 📱 Samsung (One UI)
 1. Go to **Settings** $\rightarrow$ **Battery and device care** $\rightarrow$ **Battery**.
 2. Tap **Background usage limits** $\rightarrow$ **Never sleeping apps**.
-3. Tap **+** and add **Orvyqmedia Caller**.
+3. Tap **+** and add **Zion Call Tracker**.
 
 ### 📱 Realme / Oppo (ColorOS)
-1. Long-press the **Orvyqmedia Caller** app icon $\rightarrow$ tap **App info**.
+1. Long-press the **Zion Call Tracker** app icon $\rightarrow$ tap **App info**.
 2. Tap **Battery usage** $\rightarrow$ turn on **Allow background activity** and **Allow auto-launch**.
 
 ### 📱 OnePlus (OxygenOS)
 1. Go to **Settings** $\rightarrow$ **Battery** $\rightarrow$ **Battery optimization**.
-2. Find **Orvyqmedia Caller** $\rightarrow$ choose **Don't optimize**.
+2. Find **Zion Call Tracker** $\rightarrow$ choose **Don't optimize**.
 
 ### 📱 Vivo / iQOO (Funtouch OS)
 1. Go to **Settings** $\rightarrow$ **Battery** $\rightarrow$ **Background power consumption management**.
-2. Find **Orvyqmedia Caller** $\rightarrow$ choose **High background power consumption**.
+2. Find **Zion Call Tracker** $\rightarrow$ choose **High background power consumption**.
 
 ---
 
@@ -113,7 +113,7 @@ flowchart LR
 - Short rings or voicemail under 10 seconds will automatically count as not connected.
 
 ### 4. Mandatory Post-Call Notes (Call Lock)
-- As soon as your call ends, return to the Orvyqmedia app.
+- As soon as your call ends, return to the Zion app.
 - The app automatically reads your SIM call log and fills in your verified duration (e.g. 45s).
 - Choose the call outcome:
   - **Interested:** Select follow-up date and channel (*Call, WhatsApp, Email, Meeting*).

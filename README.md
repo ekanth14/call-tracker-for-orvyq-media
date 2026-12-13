@@ -21,9 +21,9 @@ Employees call assigned business prospects directly from their personal mobile c
 
 | Component | Platform | Live URL / Release Artifact | Target Users |
 | :--- | :--- | :--- | :--- |
-| **Owner Admin Portal** | Next.js 15 / Vercel | [https://web-iota-one-57.vercel.app](https://web-iota-one-57.vercel.app) | Administrators & Managers |
-| **iOS / Mobile Caller App** | Progressive Web App | [https://web-iota-one-57.vercel.app/caller](https://web-iota-one-57.vercel.app/caller) | iPhone, iPad & Mobile Web Callers |
-| **Android Release APK** | Flutter Native APK | [`caller-app-release.apk`](caller-app-release.apk) (59.0 MB) | Android Telecallers |
+| **Owner Admin Portal** | Next.js 15 / Vercel | [https://zion-call-tracker.vercel.app](https://zion-call-tracker.vercel.app) | Administrators & Managers |
+| **iOS / Mobile Caller App** | Progressive Web App | [https://zion-call-tracker.vercel.app/caller](https://zion-call-tracker.vercel.app/caller) | iPhone, iPad & Mobile Web Callers |
+| **Android Release APK** | Flutter Native APK | [`caller-app-release.apk`](caller-app-release.apk) (59.9 MB) | Android Telecallers |
 | **GitHub Repository** | GitHub | [https://github.com/ekanth14/call-tracker-for-orvyq-media](https://github.com/ekanth14/call-tracker-for-orvyq-media) | Open Source / Internal Source |
 
 ---

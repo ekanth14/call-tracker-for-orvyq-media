@@ -3659,3 +3659,13 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.get_recent_activity(INT, TIMESTAMPTZ) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_recent_activity(INT, TIMESTAMPTZ) TO authenticated, service_role;
+
+
+-- ============================================================================
+-- Migration: 20261212000006_add_lead_city.sql
+-- ============================================================================
+
+-- Add the missing leads.city column. Every layer of the app (Flutter LeadModel,
+-- web leads page, /api/leads route, caller page lead query, admin_update_lead RPC)
+-- already expects it; no earlier migration created it.
+ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS city TEXT;

@@ -7,7 +7,7 @@ import '../../view_models/calling_view_model.dart';
 import '../../view_models/queue_view_model.dart';
 import '../../view_models/stats_view_model.dart';
 import 'widgets/call_lock_banner.dart';
-import 'widgets/daily_quota_card.dart';
+import 'widgets/work_shift_card.dart';
 import 'widgets/lead_card.dart';
 import 'widgets/stats_header.dart';
 
@@ -233,8 +233,8 @@ class _LeadQueueScreenState extends State<LeadQueueScreen> {
             _buildWorkStatusBanner(context, callingVm),
             const SizedBox(height: 12),
 
-            // Mandatory 2-Hour Daily Work Quota Card (Interpretation A)
-            const DailyQuotaCard(),
+            // Work-shift card: clock in / out and time logged today
+            const WorkShiftCard(),
             const SizedBox(height: 16),
 
             // Search Bar

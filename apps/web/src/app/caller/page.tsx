@@ -125,7 +125,6 @@ export default function CallerAppPage() {
   const [connectedToday, setConnectedToday] = useState(0);
   const [interestedToday, setInterestedToday] = useState(0);
   const [talkSecondsToday, setTalkSecondsToday] = useState(0);
-  const quotaTarget = 50;
 
   // Leads & Queue
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -881,26 +880,13 @@ export default function CallerAppPage() {
               </div>
             )}
 
-            {/* Daily Quota Card */}
+            {/* Today's Activity (no daily quota / target) */}
             <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-900/80 border border-slate-800 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Target className="h-4 w-4 text-indigo-400" />
-                  <span className="text-xs font-bold text-white uppercase tracking-wider">
-                    Today&apos;s Quota Progress
-                  </span>
-                </div>
-                <span className="text-xs font-semibold text-slate-400">
-                  Target: <strong className="text-white">{quotaTarget}</strong> calls
+              <div className="flex items-center gap-2">
+                <Target className="h-4 w-4 text-indigo-400" />
+                <span className="text-xs font-bold text-white uppercase tracking-wider">
+                  Today&apos;s Activity
                 </span>
-              </div>
-
-              {/* Progress Bar */}
-              <div className="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-indigo-500 transition-all duration-500"
-                  style={{ width: `${Math.min(100, (callsToday / quotaTarget) * 100)}%` }}
-                />
               </div>
 
               {/* Metrics Grid */}

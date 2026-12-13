@@ -3,14 +3,17 @@ import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../view_models/calling_view_model.dart';
 
-class DailyQuotaCard extends StatefulWidget {
-  const DailyQuotaCard({super.key});
+/// Work-shift card: lets the caller clock in / out and shows the time logged
+/// today while on duty. There is no daily quota or target — callers are not
+/// measured against a mandatory number of hours.
+class WorkShiftCard extends StatefulWidget {
+  const WorkShiftCard({super.key});
 
   @override
-  State<DailyQuotaCard> createState() => _DailyQuotaCardState();
+  State<WorkShiftCard> createState() => _WorkShiftCardState();
 }
 
-class _DailyQuotaCardState extends State<DailyQuotaCard> {
+class _WorkShiftCardState extends State<WorkShiftCard> {
   @override
   void initState() {
     super.initState();
@@ -68,24 +71,15 @@ class _DailyQuotaCardState extends State<DailyQuotaCard> {
 
     final isClockedIn = callingVm.isClockedIn;
     final totalActive = callingVm.activeWorkSeconds;
-    final targetSeconds = callingVm.quotaTargetSeconds > 0 ? callingVm.quotaTargetSeconds : 7200;
-    final progressPct = (totalActive / targetSeconds).clamp(0.0, 1.0);
-    final isQuotaMet = callingVm.isQuotaMet;
     final hours = totalActive ~/ 3600;
     final mins = (totalActive % 3600) ~/ 60;
-    final remainingSecs = (targetSeconds - totalActive).clamp(0, targetSeconds);
-    final remHours = remainingSecs ~/ 3600;
-    final remMins = (remainingSecs % 3600) ~/ 60;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isQuotaMet ? const Color(0xFFF0FDF4) : Colors.white,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isQuotaMet ? Colors.green.shade200 : AppTheme.border,
-          width: isQuotaMet ? 1.5 : 1.0,
-        ),
+        border: Border.all(color: AppTheme.border),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
@@ -106,21 +100,17 @@ class _DailyQuotaCardState extends State<DailyQuotaCard> {
                   Container(
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
-                      color: isQuotaMet
-                          ? Colors.green.shade100
-                          : isClockedIn
-                              ? Colors.amber.shade100
-                              : Colors.grey.shade100,
+                      color: isClockedIn
+                          ? Colors.amber.shade100
+                          : Colors.grey.shade100,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
                       Icons.timer_outlined,
                       size: 18,
-                      color: isQuotaMet
-                          ? Colors.green.shade700
-                          : isClockedIn
-                              ? Colors.amber.shade800
-                              : Colors.grey.shade600,
+                      color: isClockedIn
+                          ? Colors.amber.shade800
+                          : Colors.grey.shade600,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -128,7 +118,7 @@ class _DailyQuotaCardState extends State<DailyQuotaCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Daily Work Target (2h)',
+                        'Work Shift',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -136,21 +126,16 @@ class _DailyQuotaCardState extends State<DailyQuotaCard> {
                         ),
                       ),
                       Text(
-                        isQuotaMet
-                            ? 'Mandatory 2h Completed! 🎉'
-                            : isClockedIn
-                                ? 'Shift Active • Live Ticking'
-                                : 'Clock in to log active work',
+                        isClockedIn
+                            ? 'Shift Active • Live Ticking'
+                            : 'Clock in to start your shift',
                         style: TextStyle(
                           fontSize: 11,
-                          color: isQuotaMet
-                              ? Colors.green.shade700
-                              : isClockedIn
-                                  ? Colors.amber.shade900
-                                  : AppTheme.textMuted,
-                          fontWeight: isQuotaMet || isClockedIn
-                              ? FontWeight.w600
-                              : FontWeight.normal,
+                          color: isClockedIn
+                              ? Colors.amber.shade900
+                              : AppTheme.textMuted,
+                          fontWeight:
+                              isClockedIn ? FontWeight.w600 : FontWeight.normal,
                         ),
                       ),
                     ],
@@ -163,7 +148,8 @@ class _DailyQuotaCardState extends State<DailyQuotaCard> {
                 onTap: () => _toggleClockIn(callingVm),
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: isClockedIn
                         ? Colors.red.shade50
@@ -191,7 +177,8 @@ class _DailyQuotaCardState extends State<DailyQuotaCard> {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: isClockedIn ? Colors.red.shade700 : AppTheme.primary,
+                          color:
+                              isClockedIn ? Colors.red.shade700 : AppTheme.primary,
                         ),
                       ),
                     ],
@@ -203,41 +190,26 @@ class _DailyQuotaCardState extends State<DailyQuotaCard> {
 
           const SizedBox(height: 14),
 
-          // Progress Bar
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: progressPct,
-              minHeight: 8,
-              backgroundColor: Colors.grey.shade200,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                isQuotaMet ? Colors.green.shade600 : AppTheme.primary,
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // Footer metrics
+          // Time logged today (no target / quota)
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '${hours}h ${mins}m / 2h 00m (${(progressPct * 100).toInt()}%)',
+                '${hours}h ${mins}m',
                 style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
                   color: AppTheme.textMain,
                 ),
               ),
-              Text(
-                isQuotaMet
-                    ? 'Quota Fulfilled'
-                    : '${remHours > 0 ? '$remHours h ' : ''}${remMins}m remaining',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: isQuotaMet ? Colors.green.shade700 : AppTheme.textMuted,
-                  fontWeight: isQuotaMet ? FontWeight.w600 : FontWeight.normal,
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(
+                  'logged today',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.textMuted,
+                  ),
                 ),
               ),
             ],

@@ -93,7 +93,8 @@ export default function CallsPage() {
         flags(id, rule_code, severity, details)
       `)
       .order("initiated_at", { ascending: false })
-      .limit(200);
+      // Show the full call history to the admin (no small cap).
+      .limit(100000);
 
     if (error) {
       console.error("Error fetching calls:", error);

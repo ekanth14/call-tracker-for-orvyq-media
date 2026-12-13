@@ -107,39 +107,13 @@ function Stat({ label, value, hint }: { label: string; value: React.ReactNode; h
   );
 }
 
-function QuotaMeter({ worked, target }: { worked: number; target: number }) {
-  const pct = Math.min(100, Math.round((worked / Math.max(1, target)) * 100));
-  const met = worked >= target;
+function WorkedToday({ worked }: { worked: number }) {
+  // Time logged on duty today. No daily quota / target — callers are not
+  // measured against a mandatory number of hours.
   return (
-    <div>
-      <div className="flex items-baseline justify-between text-xs">
-        <span className="text-slate-500">Worked today</span>
-        <span className="font-semibold text-slate-900">
-          {formatDuration(worked)} <span className="font-normal text-slate-400">of {formatDuration(target)}</span>
-        </span>
-      </div>
-      <div
-        className={`mt-1.5 h-2 rounded-full ${met ? "bg-emerald-100" : "bg-indigo-100"}`}
-        role="progressbar"
-        aria-label="Daily work quota"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct}
-      >
-        <div
-          className={`h-2 rounded-full ${met ? "bg-emerald-500" : "bg-indigo-500"}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <div className="mt-1 text-[11px] text-slate-500 flex items-center gap-1">
-        {met ? (
-          <>
-            <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Daily quota met
-          </>
-        ) : (
-          <>{pct}% of the 2-hour daily quota</>
-        )}
-      </div>
+    <div className="flex items-baseline justify-between text-xs">
+      <span className="text-slate-500">Worked today</span>
+      <span className="font-semibold text-slate-900">{formatDuration(worked)}</span>
     </div>
   );
 }
@@ -275,7 +249,7 @@ export default function CallerDetailPanel({ details, status, loading, error, now
               <span className="text-slate-500">Not clocked in</span>
             )}
           </div>
-          <QuotaMeter worked={duty.active_seconds_today} target={duty.quota_target_seconds} />
+          <WorkedToday worked={duty.active_seconds_today} />
           {duty.sessions_today.length > 0 && (
             <ul className="mt-3 space-y-1 text-xs text-slate-600">
               {duty.sessions_today.map((s, i) => (

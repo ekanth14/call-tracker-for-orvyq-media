@@ -213,7 +213,7 @@ class _ConsentScreenState extends State<ConsentScreen> {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 title: const Text(
-                  'I consent to my phone\'s recordings of calls to assigned leads made through this app being uploaded and listened to by Zion owners, and I will tell each customer that the call is recorded.',
+                  'I consent to my phone\'s recordings of work calls I place through this app while on duty — whether to an assigned lead or a number I dial from "Log a work call" — being uploaded and listened to by Zion owners, and I will tell each customer that the call is recorded.',
                   style: TextStyle(fontSize: 13, color: AppTheme.textMain),
                 ),
               ),

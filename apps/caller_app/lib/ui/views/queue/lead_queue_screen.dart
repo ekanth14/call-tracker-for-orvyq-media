@@ -104,7 +104,7 @@ class _LeadQueueScreenState extends State<LeadQueueScreen> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Privacy Guarantee: Call tracking and location sharing happen ONLY during work periods. While you are clocked in, your live location is shared with managers and a notification stays on your phone; sharing stops the moment you clock out — never while off duty. Only your phone\'s recordings of calls to assigned leads made through this app are uploaded; personal calls and other recordings are never read.',
+                        'Privacy Guarantee: Call tracking and location sharing happen ONLY during work periods. While you are clocked in, your live location is shared with managers and a notification stays on your phone; sharing stops the moment you clock out — never while off duty. Only your phone\'s recordings of work calls you place through this app (assigned leads or numbers you dial from "Log a work call") are uploaded; personal calls and other recordings are never read.',
                         style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                       ),
                     ),
@@ -158,6 +158,172 @@ class _LeadQueueScreenState extends State<LeadQueueScreen> {
     }
   }
 
+  /// Log a work call to any number (not just an assigned lead), while on duty.
+  /// The call is tracked and recorded exactly like a lead call.
+  Future<void> _onLogWorkCall() async {
+    final callingVm = context.read<CallingViewModel>();
+
+    if (callingVm.isCallLocked) {
+      context.push('/dialog');
+      return;
+    }
+
+    // Must be on duty — the server enforces this too.
+    if (!callingVm.isClockedIn) {
+      final clockIn = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Clock in to log a call'),
+          content: const Text(
+            'You are Off Duty. Work-call logging, tracking and recording happen '
+            'only during a work shift. Clock in to continue — it stops when you '
+            'clock out.',
+            style: TextStyle(fontSize: 14, color: AppTheme.textMain),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppTheme.primary),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Clock In'),
+            ),
+          ],
+        ),
+      );
+      if (clockIn != true) return;
+      final ok = await callingVm.clockIn();
+      if (!ok) {
+        if (mounted && callingVm.errorMessage != null) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(callingVm.errorMessage!),
+            backgroundColor: AppTheme.danger,
+          ));
+        }
+        return;
+      }
+    }
+
+    final entry = await _showAdhocCallDialog();
+    if (entry == null || !mounted) return;
+
+    final success = await callingVm.initiateAdhocCall(
+      numberE164: entry.$1,
+      name: entry.$2,
+    );
+    if (success && mounted) {
+      context.push('/calling');
+    } else if (mounted && callingVm.errorMessage != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(callingVm.errorMessage!),
+        backgroundColor: AppTheme.danger,
+      ));
+    }
+  }
+
+  /// Prompts for a number (+ optional name) for an ad-hoc work call.
+  /// Returns (e164, name?) or null if cancelled/invalid.
+  Future<(String, String?)?> _showAdhocCallDialog() {
+    final numberController = TextEditingController();
+    final nameController = TextEditingController();
+    String? error;
+
+    return showDialog<(String, String?)>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(Icons.dialpad_rounded, color: AppTheme.primary),
+              SizedBox(width: 8),
+              Text('Log a work call'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: numberController,
+                keyboardType: TextInputType.phone,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Phone number',
+                  hintText: '+91 98765 43210',
+                  prefixIcon: const Icon(Icons.phone_rounded, size: 20),
+                  errorText: error,
+                ),
+                onChanged: (_) {
+                  if (error != null) setState(() => error = null);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: nameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Name (optional)',
+                  hintText: 'e.g. Referral from Mr. Rao',
+                  prefixIcon: Icon(Icons.badge_outlined, size: 20),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.blue.shade200),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.shield_outlined, size: 16, color: Colors.blue),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'For work calls only. This call is logged and recorded '
+                        'like a lead call. Tell the customer the call is recorded.',
+                        style:
+                            TextStyle(fontSize: 11, color: Colors.blueGrey),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: AppTheme.primary),
+              icon: const Icon(Icons.call_rounded, size: 16),
+              label: const Text('Call'),
+              onPressed: () {
+                final e164 =
+                    CallingViewModel.normalizeToE164(numberController.text);
+                if (e164 == null) {
+                  setState(() => error = 'Enter a valid phone number.');
+                  return;
+                }
+                final name = nameController.text.trim();
+                Navigator.of(ctx).pop((e164, name.isEmpty ? null : name));
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authVm = context.watch<AuthViewModel>();
@@ -170,6 +336,20 @@ class _LeadQueueScreenState extends State<LeadQueueScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _onLogWorkCall,
+        backgroundColor:
+            callingVm.isCallLocked ? AppTheme.warning : AppTheme.primary,
+        icon: Icon(
+          callingVm.isCallLocked
+              ? Icons.edit_note_rounded
+              : Icons.dialpad_rounded,
+        ),
+        label: Text(
+          callingVm.isCallLocked ? 'Finish call notes' : 'Log work call',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

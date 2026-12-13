@@ -510,6 +510,120 @@ class CallingViewModel extends ChangeNotifier {
     }
   }
 
+  /// Normalises a user-typed number to E.164, defaulting to India (+91) when no
+  /// country code is given. Returns null if it cannot form a valid number.
+  static String? normalizeToE164(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return null;
+    final hasPlus = s.startsWith('+');
+    final digits = s.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return null;
+
+    String e164;
+    if (hasPlus) {
+      e164 = '+$digits';
+    } else if (digits.length == 10) {
+      // Bare Indian mobile number.
+      e164 = '${AppConfig.defaultCountryCode}$digits';
+    } else if (digits.length == 11 && digits.startsWith('0')) {
+      // Leading trunk 0, e.g. 098765...
+      e164 = '${AppConfig.defaultCountryCode}${digits.substring(1)}';
+    } else if (digits.length == 12 && digits.startsWith('91')) {
+      e164 = '+$digits';
+    } else if (digits.length >= 8 && digits.length <= 15) {
+      // Assume the country code is already included.
+      e164 = '+$digits';
+    } else {
+      return null;
+    }
+
+    return RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(e164) ? e164 : null;
+  }
+
+  /// Initiates an ad-hoc work call to a number that is NOT in the assigned lead
+  /// list, while on duty. The call is logged, verified and recorded exactly
+  /// like a lead call because it reuses the same dial attempt + post-call flow.
+  Future<bool> initiateAdhocCall({
+    required String numberE164,
+    String? name,
+  }) async {
+    if (!_isClockedIn) {
+      _errorMessage =
+          'Work Login Required: You are currently off duty. Please clock in before logging a work call.';
+      notifyListeners();
+      return false;
+    }
+
+    if (_isCallLocked) {
+      _errorMessage =
+          'Call Locked: You must complete notes for your previous call before placing a new one.';
+      notifyListeners();
+      return false;
+    }
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final res = await _callingRepository.startAdhocDialAttempt(
+        numberE164: numberE164,
+        name: name,
+      );
+      final attemptId = res['dial_attempt_id'] as String;
+      final leadId = res['lead_id'] as String;
+      final phone = (res['phone_e164'] as String?) ?? numberE164;
+      final displayName =
+          (name == null || name.trim().isEmpty) ? 'Ad-hoc call' : name.trim();
+
+      _activeLead = LeadModel(
+        id: leadId,
+        name: displayName,
+        phoneE164: phone,
+        status: 'in_progress',
+        notes: 'Ad-hoc work call',
+        createdAt: DateTime.now(),
+      );
+      _activeAttempt = DialAttemptModel(
+        id: attemptId,
+        leadId: leadId,
+        callerId: '',
+        dialedAt: DateTime.now(),
+        status: 'open',
+      );
+      _isCallLocked = true;
+
+      // Reset state & call-log proof (same as a lead call).
+      _matchedCallLog = null;
+      _isDetectingCallLog = false;
+      _detectionTimedOut = false;
+      _callDurationSecs = 0;
+      _outcome = PostCallOutcome.ringing;
+      _selectedReasonIds.clear();
+      _otherReasonText = '';
+      _notes = '';
+      _followUpDateTime = null;
+      _followUpType = 'call';
+
+      await _loadReasons();
+
+      final launched = await _callLauncherService.launchDialer(phone);
+      if (!launched) {
+        _errorMessage =
+            'Could not open dialer. Please dial $phone manually.';
+      }
+
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceAll('Exception:', '').trim();
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
   /// Reads native Android CallLog to detect and match the newest outgoing call (§5.3)
   /// Polls asynchronously to accommodate slow OEM log writing.
   /// Strictly requires active work shift; if off-duty, bypasses call log completely.

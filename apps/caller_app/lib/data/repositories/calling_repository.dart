@@ -123,6 +123,46 @@ class CallingRepository {
     }
   }
 
+  /// Initiates an ad-hoc work call to a number that is not in the caller's
+  /// assigned lead list (a callback, referral, or number given verbally).
+  ///
+  /// The server enforces that the caller is clocked in (on duty) and the Call
+  /// Lock, creates an ad-hoc lead assigned to the caller, and returns a dial
+  /// attempt so the rest of the normal call flow (verify + record) applies
+  /// unchanged. Off-duty callers and invalid numbers are rejected server-side.
+  Future<Map<String, dynamic>> startAdhocDialAttempt({
+    required String numberE164,
+    String? name,
+  }) async {
+    final deviceId = _storageService.getOrCreateDeviceId();
+
+    try {
+      final res = await _supabase.rpc(
+        'start_adhoc_dial_attempt',
+        params: {
+          'p_number_e164': numberE164,
+          'p_device_id': deviceId,
+          'p_name': name,
+        },
+      );
+      return Map<String, dynamic>.from(res as Map);
+    } catch (e) {
+      final message = e.toString();
+      if (message.contains('CALL_LOCKED')) {
+        throw Exception(
+          'Call Locked: Complete post-call notes for your previous call before placing another.',
+        );
+      }
+      if (message.contains('NOT_ON_DUTY')) {
+        throw Exception('Clock in before logging a work call.');
+      }
+      if (message.contains('INVALID_NUMBER')) {
+        throw Exception('Enter a valid phone number.');
+      }
+      rethrow;
+    }
+  }
+
   /// Authoritative device ID generated or retrieved locally
   String get deviceId => _storageService.getOrCreateDeviceId();
 

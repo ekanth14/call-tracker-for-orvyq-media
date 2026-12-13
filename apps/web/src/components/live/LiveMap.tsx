@@ -24,6 +24,16 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
+/** Open Google Maps at the given coordinates in a new tab. */
+function openInGoogleMaps(lat: number, lng: number): void {
+  if (typeof window === "undefined") return;
+  window.open(
+    `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
+    "_blank",
+    "noopener,noreferrer"
+  );
+}
+
 /**
  * Leaflet map of each caller's last reported position. Leaflet touches `window`,
  * so it is imported lazily on the client.
@@ -88,8 +98,9 @@ export default function LiveMap({ members, selectedId, trail, focus, onSelect, c
             `${i + 1}. ${KIND_LABEL[p.kind]} · ${new Date(p.captured_at).toLocaleTimeString([], {
               hour: "2-digit",
               minute: "2-digit",
-            })}${p.is_mocked ? " · fake GPS reported" : ""}`
+            })}${p.is_mocked ? " · fake GPS reported" : ""}<br/><em>Click to open in Google Maps</em>`
           )
+          .on("click", () => openInGoogleMaps(p.latitude, p.longitude))
           .addTo(layer)
       );
     }
@@ -118,9 +129,13 @@ export default function LiveMap({ members, selectedId, trail, focus, onSelect, c
         `<strong>${escapeHtml(m.full_name)}</strong><br/>${meta.label}` +
         (m.current_lead_name ? ` · calling ${escapeHtml(m.current_lead_name)}` : "") +
         `<br/>${m.location_kind ? KIND_LABEL[m.location_kind] : "Location"} · ${timeAgo(m.location_captured_at!)}` +
-        (m.is_mocked ? `<br/><span style="color:${MOCKED_MARKER};font-weight:600">Fake GPS reported</span>` : "");
+        (m.is_mocked ? `<br/><span style="color:${MOCKED_MARKER};font-weight:600">Fake GPS reported</span>` : "") +
+        `<br/><em>Click to open in Google Maps</em>`;
       marker.bindTooltip(tip, { direction: "top", offset: [0, -8] });
-      marker.on("click", () => onSelectRef.current(m.caller_id));
+      marker.on("click", () => {
+        onSelectRef.current(m.caller_id);
+        openInGoogleMaps(m.latitude!, m.longitude!);
+      });
       bounds.push([m.latitude, m.longitude]);
     });
 

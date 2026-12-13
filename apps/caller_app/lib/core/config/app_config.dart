@@ -5,10 +5,12 @@ class AppConfig {
   static const String appName = 'Zion Call Tracker';
   static const String appVersion = '1.0.0';
 
-  // Live Supabase project credentials
-  static const String supabaseUrl = 'https://iewenwzafmcrjkjhtwzv.supabase.co';
+  // Live Supabase project credentials (zion-call-tracker project).
+  // The publishable/anon key is safe to ship in the client: it only grants the
+  // anon role, and every table is protected by Row Level Security.
+  static const String supabaseUrl = 'https://eejufxqadowcrclzhyyl.supabase.co';
   static const String supabaseAnonKey =
-      'sb_publishable_mJl47AeSOt31QwSZdWs7xg_Px2jAzpL';
+      'sb_publishable_2pMjvV-bf7_eZ0K8mjyrnQ_F91v0K7w';
 
   // Verification & calling rules (§1.1 & §5.1)
   static const String defaultCountry = 'IN';

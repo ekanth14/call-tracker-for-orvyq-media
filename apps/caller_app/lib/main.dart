@@ -34,7 +34,9 @@ Future<void> main() async {
   // Initialize Supabase Client
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
-    anonKey: AppConfig.supabaseAnonKey,
+    // The stored key is a publishable (sb_publishable_...) key; anonKey is
+    // deprecated in favour of publishableKey.
+    publishableKey: AppConfig.supabaseAnonKey,
   );
 
   final supabase = Supabase.instance.client;

@@ -81,8 +81,8 @@ class _HealthCheckScreenState extends State<HealthCheckScreen> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: _report?.allEssentialGranted == true
-                            ? AppTheme.success.withOpacity(0.3)
-                            : AppTheme.warning.withOpacity(0.3),
+                            ? AppTheme.success.withValues(alpha: 0.3)
+                            : AppTheme.warning.withValues(alpha: 0.3),
                       ),
                     ),
                     child: Row(
@@ -139,7 +139,7 @@ class _HealthCheckScreenState extends State<HealthCheckScreen> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: _failedSyncCount > 0
-                            ? AppTheme.danger.withOpacity(0.4)
+                            ? AppTheme.danger.withValues(alpha: 0.4)
                             : AppTheme.border,
                       ),
                     ),

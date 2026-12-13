@@ -491,7 +491,7 @@ class _LeadQueueScreenState extends State<LeadQueueScreen> {
                 child: Column(
                   children: [
                     Icon(Icons.assignment_outlined,
-                        size: 48, color: AppTheme.textMuted.withOpacity(0.5)),
+                        size: 48, color: AppTheme.textMuted.withValues(alpha: 0.5)),
                     const SizedBox(height: 12),
                     const Text(
                       'No leads found',

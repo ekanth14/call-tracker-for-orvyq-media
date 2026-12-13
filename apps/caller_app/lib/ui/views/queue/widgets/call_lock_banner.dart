@@ -19,10 +19,10 @@ class CallLockBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.warningLight,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.warning.withOpacity(0.5)),
+        border: Border.all(color: AppTheme.warning.withValues(alpha: 0.5)),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.warning.withOpacity(0.1),
+            color: AppTheme.warning.withValues(alpha: 0.1),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),

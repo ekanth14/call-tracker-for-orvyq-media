@@ -55,7 +55,7 @@ class _ConsentScreenState extends State<ConsentScreen> {
                   decoration: BoxDecoration(
                     color: AppTheme.successLight,
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppTheme.success.withOpacity(0.3)),
+                    border: Border.all(color: AppTheme.success.withValues(alpha: 0.3)),
                   ),
                   child: const Icon(
                     Icons.verified_user_rounded,

@@ -162,8 +162,8 @@ class _CallingActiveScreenState extends State<CallingActiveScreen>
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: callingVm.isDetectingCallLog
-                              ? AppTheme.primary.withOpacity(0.15)
-                              : AppTheme.success.withOpacity(0.15),
+                              ? AppTheme.primary.withValues(alpha: 0.15)
+                              : AppTheme.success.withValues(alpha: 0.15),
                         ),
                       ),
                       Container(
@@ -315,7 +315,7 @@ class _CallingActiveScreenState extends State<CallingActiveScreen>
                     decoration: BoxDecoration(
                       color: AppTheme.infoLight,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.info.withOpacity(0.3)),
+                      border: Border.all(color: AppTheme.info.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       children: [
@@ -357,7 +357,7 @@ class _CallingActiveScreenState extends State<CallingActiveScreen>
                     decoration: BoxDecoration(
                       color: AppTheme.infoLight,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.info.withOpacity(0.3)),
+                      border: Border.all(color: AppTheme.info.withValues(alpha: 0.3)),
                     ),
                     child: const Row(
                       children: [

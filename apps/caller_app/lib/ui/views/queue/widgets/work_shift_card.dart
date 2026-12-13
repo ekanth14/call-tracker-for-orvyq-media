@@ -202,8 +202,8 @@ class _WorkShiftCardState extends State<WorkShiftCard> {
                 ),
               ),
               const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 2),
                 child: Text(
                   'logged today',
                   style: TextStyle(

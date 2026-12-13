@@ -387,15 +387,13 @@ class CallingRepository {
             .gte('started_at', startOfDay.toIso8601String());
 
         int totalTodaySeconds = 0;
-        if (todaySessions is List) {
-          for (final s in todaySessions) {
-            final isAct = s['is_active'] == true;
-            if (isAct) {
-              final startedAt = DateTime.tryParse(s['started_at']?.toString() ?? '') ?? now;
-              totalTodaySeconds += now.difference(startedAt).inSeconds.clamp(0, 86400);
-            } else {
-              totalTodaySeconds += (s['duration_seconds'] as num?)?.toInt() ?? 0;
-            }
+        for (final s in todaySessions) {
+          final isAct = s['is_active'] == true;
+          if (isAct) {
+            final startedAt = DateTime.tryParse(s['started_at']?.toString() ?? '') ?? now;
+            totalTodaySeconds += now.difference(startedAt).inSeconds.clamp(0, 86400);
+          } else {
+            totalTodaySeconds += (s['duration_seconds'] as num?)?.toInt() ?? 0;
           }
         }
 

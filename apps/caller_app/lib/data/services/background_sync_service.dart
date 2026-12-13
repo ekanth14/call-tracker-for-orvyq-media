@@ -101,7 +101,6 @@ class BackgroundSyncService {
     try {
       await Workmanager().initialize(
         callbackDispatcher,
-        isInDebugMode: false,
       );
 
       // Register periodic background sync every 15 minutes

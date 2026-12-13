@@ -237,7 +237,7 @@ class _PostCallDialogScreenState extends State<PostCallDialogScreen> {
                     decoration: BoxDecoration(
                       color: AppTheme.successLight,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.success.withOpacity(0.4)),
+                      border: Border.all(color: AppTheme.success.withValues(alpha: 0.4)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -294,7 +294,7 @@ class _PostCallDialogScreenState extends State<PostCallDialogScreen> {
                     decoration: BoxDecoration(
                       color: AppTheme.warningLight,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.warning.withOpacity(0.4)),
+                      border: Border.all(color: AppTheme.warning.withValues(alpha: 0.4)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,7 +437,7 @@ class _PostCallDialogScreenState extends State<PostCallDialogScreen> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: callingVm.isConnected
-                          ? AppTheme.success.withOpacity(0.5)
+                          ? AppTheme.success.withValues(alpha: 0.5)
                           : AppTheme.border,
                     ),
                   ),
@@ -840,7 +840,7 @@ class _PostCallDialogScreenState extends State<PostCallDialogScreen> {
                     decoration: BoxDecoration(
                       color: AppTheme.dangerLight,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppTheme.danger.withOpacity(0.3)),
+                      border: Border.all(color: AppTheme.danger.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       children: [
@@ -908,7 +908,7 @@ class _PostCallDialogScreenState extends State<PostCallDialogScreen> {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withOpacity(0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Text(
         text,

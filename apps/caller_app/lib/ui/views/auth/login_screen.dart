@@ -69,7 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
-                          color: AppTheme.primary.withOpacity(0.3),
+                          color: AppTheme.primary.withValues(alpha: 0.3),
                           blurRadius: 16,
                           offset: const Offset(0, 6),
                         ),
@@ -111,7 +111,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     decoration: BoxDecoration(
                       color: AppTheme.dangerLight,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppTheme.danger.withOpacity(0.3)),
+                      border: Border.all(color: AppTheme.danger.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       children: [
